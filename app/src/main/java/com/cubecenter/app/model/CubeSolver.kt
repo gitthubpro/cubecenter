@@ -520,9 +520,6 @@ object CubeSolver {
     fun solve(cube: RubikCube): List<String>? {
         // Secilen yondeki kup standart yone cevrilir; hamleler
         // yuzlere gore oldugu icin cozum aynen gecerlidir.
-        if (cube.faces.values.any { stickers -> stickers.any { it == CubeColor.GRAY } }) {
-            return "Boyanmamış kareler var; bütün kareleri doldurun."
-        }
         val normalized = CubeOrientation.normalize(cube) ?: return null
         val fl = cubeToFacelets(normalized)
         val cubie = faceletsToCubie(fl) ?: return null
