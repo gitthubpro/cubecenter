@@ -268,7 +268,7 @@ fun Cube3DView(
                     val radiansPerPixel = 3.1416f / cubeWidth.coerceAtLeast(1f)
                     scale = (scale * zoom).coerceIn(0.5f, 4f)
                     rotationY += pan.x * radiansPerPixel
-                    rotationX = (rotationX - pan.y * radiansPerPixel)
+                    rotationX = (rotationX + pan.y * radiansPerPixel)
                         .coerceIn(-1.5708f, 1.5708f)
                 }
             }
