@@ -247,18 +247,34 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {
             CubeColor.values().forEach { cubeColor ->
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(cubeColor.toComposeColor())
-                        .clickable(enabled = !isAnimating) { viewModel.setSelectedColor(cubeColor) }
-                        .border(
-                            width = if (selectedColor == cubeColor) 3.dp else 1.dp,
-                            color = if (selectedColor == cubeColor) Color.White else Color.Black,
-                            shape = CircleShape
-                        )
-                )
+                val count = cubeState.faces.values.sumOf { stickers ->
+                    stickers.count { it == cubeColor }
+                }
+                val isFull = count >= 9
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .alpha(if (isFull) 0.3f else 1f)
+                            .clip(CircleShape)
+                            .background(cubeColor.toComposeColor())
+                            .clickable(enabled = !isAnimating && !isFull) {
+                                viewModel.setSelectedColor(cubeColor)
+                            }
+                            .border(
+                                width = if (selectedColor == cubeColor) 3.dp else 1.dp,
+                                color = if (selectedColor == cubeColor) Color.White else Color.Black,
+                                shape = CircleShape
+                            )
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        "$count/9",
+                        color = if (isFull) Color(0xFF81C784) else Color(0xFFB0BEC5),
+                        fontSize = 12.sp,
+                        fontWeight = if (isFull) FontWeight.Bold else FontWeight.Normal
+                    )
+                }
             }
         }
 
