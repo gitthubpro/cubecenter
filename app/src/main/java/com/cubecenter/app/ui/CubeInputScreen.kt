@@ -61,6 +61,8 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
     // Cozum adimi animasyonu: hamle once 3B kupte donerek gosterilir,
     // animasyon bitince kup durumu guncellenir.
     var animatingMove by remember { mutableStateOf<String?>(null) }
+    // Serbest gorunum: kup dondurulebilir/yakinlastirilabilir.
+    var freeView by remember { mutableStateOf(false) }
     val animationProgress = remember { Animatable(0f) }
 
     // Animasyon hizi secimi kalicidir (SharedPreferences).
@@ -148,7 +150,7 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
                 },
                 animatingMove = animatingMove,
                 animationProgress = animationProgress.value,
-                focusFace = if (solution.isEmpty()) selectedFace else null
+                focusFace = if (solution.isEmpty() && !freeView) selectedFace else null
             )
         }
 
@@ -189,6 +191,10 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
 
         Spacer(modifier = Modifier.height(8.dp))
 
+        OutlinedButton(onClick = { freeView = !freeView }) {
+            Text(if (freeView) "Renklere Dön" else "Küpü Döndür / Yakınlaştır")
+        }
+        Spacer(modifier = Modifier.height(8.dp))
         Text("Bir Renk Seç", color = Color.White, fontSize = 16.sp)
 
         Spacer(modifier = Modifier.height(8.dp))
