@@ -106,6 +106,7 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
     }
     val coroutineScope = rememberCoroutineScope()
     var autoPlay by remember { mutableStateOf(false) }
+    var showHelp by remember { mutableStateOf(false) }
     val isAnimating = animatingMove != null
 
     fun animateStep(move: String, after: () -> Unit) {
@@ -162,12 +163,56 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
             .padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(
-            text = "Cubecenter - Giriş",
-            color = Color.White,
-            fontSize = 20.sp,
-            fontWeight = FontWeight.Bold
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Spacer(modifier = Modifier.width(48.dp))
+            Text(
+                text = "Cubecenter - Giriş",
+                color = Color.White,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold
+            )
+            IconButton(onClick = { showHelp = true }) {
+                Text("?", color = Color.White, fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold)
+            }
+        }
+        if (showHelp) {
+            AlertDialog(
+                onDismissRequest = { showHelp = false },
+                title = { Text("Nasıl Çalışır? Balık Tutmayı Öğren") },
+                text = {
+                    Text(
+                        "1) Merkezler küpün iskeletidir: birbirine göre hiç yer " +
+                    "değiştirmezler. Karşıt çiftler Beyaz-Sarı, Kırmızı-Turuncu, " +
+                    "Yeşil-Mavi'dir. Bu yüzden bir parçanın evi, merkezlerin " +
+                    "kesişimidir; örneğin kırmızı-yeşil kenar, kırmızı ve yeşil " +
+                    "merkezlerin arasına aittir.\n\n" +
+                    "2) Renkleri girerken küpü nasıl tutuyorsan öyle gir; " +
+                    "merkezler dahil her kareyi boyayabilirsin. Çözüm " +
+                    "boyunca küpü aynı yönde tut, yoksa hamleler başka " +
+                    "yüzlere gider.\n\n" +
+                    "3) Hamle harfleri yüzleri söyler: U üst, D alt, L sol, " +
+                    "R sağ, F ön, B arka. Harf tek başına saat yönünde çeyrek " +
+                    "tur, kesme işareti (') ters yön, 2 ise yarım tur demektir. " +
+                    "Her adımda hangi merkezli yüzü neden çevirdiğin " +
+                    "açıklamada yazar.\n\n" +
+                    "4) Çözücü önce köşe ve kenarların yönünü düzeltir, " +
+                    "sonra parçaları evlerine taşır. Adımları izlerken " +
+                    "parçaların merkezlere göre nereye gittiğine bak; " +
+                    "mantığı kavradıkça küpü kendin çözmeye başlarsın.",
+                        fontSize = 14.sp,
+                        modifier = Modifier.verticalScroll(rememberScrollState())
+                    )
+                },
+                confirmButton = {
+                    Button(onClick = { showHelp = false }) { Text("Anladım") }
+                }
+            )
+        }
 
         Spacer(modifier = Modifier.height(16.dp))
 
@@ -236,7 +281,7 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
         Spacer(modifier = Modifier.height(10.dp))
         val faceColors = cubeState.faces[selectedFace] ?: Array(9) { CubeColor.WHITE }
         Column(
-            modifier = Modifier.size(150.dp),
+            modifier = Modifier.size(250.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             for (row in 0 until 3) {
@@ -474,41 +519,6 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
             }
         }
 
-        Spacer(modifier = Modifier.height(20.dp))
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(DarkSurface, RoundedCornerShape(16.dp))
-                .padding(14.dp)
-        ) {
-            Text(
-                "Nasıl Çalışır? Balık Tutmayı Öğren",
-                color = Color.White, fontSize = 16.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                "1) Merkezler küpün iskeletidir: birbirine göre hiç yer " +
-                    "değiştirmezler. Karşıt çiftler Beyaz-Sarı, Kırmızı-Turuncu, " +
-                    "Yeşil-Mavi'dir. Bu yüzden bir parçanın evi, merkezlerin " +
-                    "kesişimidir; örneğin kırmızı-yeşil kenar, kırmızı ve yeşil " +
-                    "merkezlerin arasına aittir.\n\n" +
-                    "2) Renkleri girerken küpü nasıl tutuyorsan öyle gir; " +
-                    "merkezler dahil her kareyi boyayabilirsin. Çözüm " +
-                    "boyunca küpü aynı yönde tut, yoksa hamleler başka " +
-                    "yüzlere gider.\n\n" +
-                    "3) Hamle harfleri yüzleri söyler: U üst, D alt, L sol, " +
-                    "R sağ, F ön, B arka. Harf tek başına saat yönünde çeyrek " +
-                    "tur, kesme işareti (') ters yön, 2 ise yarım tur demektir. " +
-                    "Her adımda hangi merkezli yüzü neden çevirdiğin " +
-                    "açıklamada yazar.\n\n" +
-                    "4) Çözücü önce köşe ve kenarların yönünü düzeltir, " +
-                    "sonra parçaları evlerine taşır. Adımları izlerken " +
-                    "parçaların merkezlere göre nereye gittiğine bak; " +
-                    "mantığı kavradıkça küpü kendin çözmeye başlarsın.",
-                color = Color(0xFFB0BEC5), fontSize = 14.sp
-            )
-        }
         Spacer(modifier = Modifier.height(16.dp))
     }
 }
