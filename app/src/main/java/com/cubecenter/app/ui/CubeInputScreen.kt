@@ -187,14 +187,13 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
             Cube3DView(
                 faces = cubeState.faces,
                 onSquareClick = { face, index ->
-                    // Serbest calisma: dokunulan kare secili renge boyanir.
-                    if (!isAnimating) {
+                    if (!isAnimating && face == selectedFace) {
                         viewModel.setColor(face, index)
                     }
                 },
                 animatingMove = animatingMove,
                 animationProgress = animationProgress.value,
-                focusFace = null
+                focusFace = if (solution.isEmpty()) selectedFace else null
             )
         }
 
@@ -234,6 +233,52 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
         )
 
         Spacer(modifier = Modifier.height(8.dp))
+
+        Spacer(modifier = Modifier.height(10.dp))
+        val faceColors = cubeState.faces[selectedFace] ?: Array(9) { CubeColor.WHITE }
+        Column(
+            modifier = Modifier.size(150.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            for (row in 0 until 3) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    for (col in 0 until 3) {
+                        val index = row * 3 + col
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .background(
+                                    faceColors[index].toComposeColor(),
+                                    RoundedCornerShape(8.dp)
+                                )
+                                .border(
+                                    width = if (index == 4) 3.dp else 1.dp,
+                                    color = if (index == 4) Color.White else Color.Black,
+                                    shape = RoundedCornerShape(8.dp)
+                                )
+                                .clickable(enabled = !isAnimating) {
+                                    viewModel.setColor(selectedFace, index)
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (index == 4 && faceColors[index] == CubeColor.WHITE) {
+                                Text(
+                                    "Cube",
+                                    color = Color(0xFFC41E3A),
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(10.dp))
 
         Text("Bir Renk Seç", color = Color.White, fontSize = 16.sp)
 

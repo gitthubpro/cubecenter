@@ -185,6 +185,7 @@ fun Cube3DView(
             Face.D -> { rotationY = 0f; rotationX = -1.5708f }
             null -> { rotationY = -0.785f; rotationX = 0.5f }
         }
+        if (focusFace != null) scale = 1.6f
     }
 
     fun rotate(v: Vec3): Vec3 {
