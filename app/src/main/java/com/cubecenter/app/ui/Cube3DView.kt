@@ -169,35 +169,54 @@ fun Cube3DView(
     animationProgress: Float = 0f,
     focusFace: Face? = null
 ) {
-    var rotationX by remember { mutableStateOf(0.5f) }
-    var rotationY by remember { mutableStateOf(-0.785f) }
+    // Trackball yonelimi (kuaterniyon): kup alt uste gelse bile
+    // parmak hangi yone giderse kup o yone doner, ters donme olmaz.
+    var orientation by remember {
+        mutableStateOf(floatArrayOf(0.924f, 0.191f, -0.354f, 0.073f))
+    }
     var scale by remember { mutableStateOf(1f) }
 
-    // Renk girisinde secili yuz tam karsidan, giris karesiyle
-    // ayni yonelimde gosterilir; renkler dogrudan bu kupe islenir.
+    fun quatFromEuler(rotationY: Float, rotationX: Float): FloatArray {
+        // Once Y sonra X ekseninde dondurme (eski Euler sirasi)
+        val cy = cos(rotationY / 2); val sy = sin(rotationY / 2)
+        val cx = cos(rotationX / 2); val sx = sin(rotationX / 2)
+        return floatArrayOf(
+            cx * cy, sx * cy, cx * sy, -sx * sy
+        )
+    }
+
+    fun quatMultiply(a: FloatArray, b: FloatArray): FloatArray =
+        floatArrayOf(
+            a[0] * b[0] - a[1] * b[1] - a[2] * b[2] - a[3] * b[3],
+            a[0] * b[1] + a[1] * b[0] + a[2] * b[3] - a[3] * b[2],
+            a[0] * b[2] - a[1] * b[3] + a[2] * b[0] + a[3] * b[1],
+            a[0] * b[3] + a[1] * b[2] - a[2] * b[1] + a[3] * b[0]
+        )
+
     LaunchedEffect(focusFace) {
-        when (focusFace) {
-            Face.F -> { rotationY = 0f; rotationX = 0f }
-            Face.R -> { rotationY = -1.5708f; rotationX = 0f }
-            Face.B -> { rotationY = 3.1416f; rotationX = 0f }
-            Face.L -> { rotationY = 1.5708f; rotationX = 0f }
-            Face.U -> { rotationY = 0f; rotationX = 1.5708f }
-            Face.D -> { rotationY = 0f; rotationX = -1.5708f }
-            null -> { rotationY = -0.785f; rotationX = 0.5f }
+        orientation = when (focusFace) {
+            Face.F -> quatFromEuler(0f, 0f)
+            Face.R -> quatFromEuler(-1.5708f, 0f)
+            Face.B -> quatFromEuler(3.1416f, 0f)
+            Face.L -> quatFromEuler(1.5708f, 0f)
+            Face.U -> quatFromEuler(0f, 1.5708f)
+            Face.D -> quatFromEuler(0f, -1.5708f)
+            null -> quatFromEuler(-0.785f, 0.5f)
         }
         if (focusFace != null) scale = 1.6f
     }
 
     fun rotate(v: Vec3): Vec3 {
-        val cosY = cos(rotationY)
-        val sinY = sin(rotationY)
-        val x1 = v.x * cosY + v.z * sinY
-        val z1 = -v.x * sinY + v.z * cosY
-        val cosX = cos(rotationX)
-        val sinX = sin(rotationX)
-        val y1 = v.y * cosX - z1 * sinX
-        val z2 = v.y * sinX + z1 * cosX
-        return Vec3(x1, y1, z2)
+        val q = orientation
+        // v' = v + 2 * cross(q.xyz, cross(q.xyz, v) + q.w * v)
+        val tx = 2f * (q[2] * v.z - q[3] * v.y)
+        val ty = 2f * (q[3] * v.x - q[1] * v.z)
+        val tz = 2f * (q[1] * v.y - q[2] * v.x)
+        return Vec3(
+            v.x + q[0] * tx + (q[2] * tz - q[3] * ty),
+            v.y + q[0] * ty + (q[3] * tx - q[1] * tz),
+            v.z + q[0] * tz + (q[1] * ty - q[2] * tx)
+        )
     }
 
     fun buildSquares(width: Float, height: Float): List<FaceSquare> {
@@ -267,8 +286,15 @@ fun Cube3DView(
                     val cubeWidth = min(size.width, size.height) * 0.7f * scale
                     val radiansPerPixel = 3.1416f / cubeWidth.coerceAtLeast(1f)
                     scale = (scale * zoom).coerceIn(0.5f, 4f)
-                    rotationY += pan.x * radiansPerPixel
-                    rotationX += pan.y * radiansPerPixel
+                    val delta = quatFromEuler(
+                        pan.x * radiansPerPixel,
+                        pan.y * radiansPerPixel
+                    )
+                    val rotated = quatMultiply(delta, orientation)
+                    val length = kotlin.math.sqrt(
+                        rotated.sumOf { (it * it).toDouble() }
+                    ).toFloat()
+                    orientation = FloatArray(4) { rotated[it] / length }
                 }
             }
             .pointerInput(faces, animatingMove) {
