@@ -185,7 +185,6 @@ fun Cube3DView(
             Face.D -> { rotationY = 0f; rotationX = -1.5708f }
             null -> { rotationY = -0.785f; rotationX = 0.5f }
         }
-        scale = if (focusFace == null) 1f else 2.3f
     }
 
     fun rotate(v: Vec3): Vec3 {
@@ -262,8 +261,6 @@ fun Cube3DView(
         modifier = modifier
             .fillMaxSize()
             .pointerInput(focusFace) {
-                // Renk girisinde surukleme kupu dondurmez; dokunma boyar.
-                if (focusFace != null) return@pointerInput
                 detectTransformGestures { _, pan, zoom, _ ->
                     scale *= zoom
                     rotationY -= pan.x * 0.01f

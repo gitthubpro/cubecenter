@@ -35,9 +35,9 @@ import kotlinx.coroutines.launch
  * yarim tur (2) orantili olarak 1,5 kat uzun surer.
  */
 private enum class AnimationSpeed(val label: String, val quarterTurnMillis: Int) {
-    SLOW("Yavaş", 1200),
-    NORMAL("Normal", 400),
-    FAST("Hızlı", 200);
+    SLOW("Yavaş", 3000),
+    NORMAL("Normal", 900),
+    FAST("Hızlı", 300);
 
     fun durationFor(move: String): Int =
         if (move.contains("2")) quarterTurnMillis * 3 / 2 else quarterTurnMillis
@@ -61,8 +61,6 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
     // Cozum adimi animasyonu: hamle once 3B kupte donerek gosterilir,
     // animasyon bitince kup durumu guncellenir.
     var animatingMove by remember { mutableStateOf<String?>(null) }
-    // Serbest gorunum: kup dondurulebilir/yakinlastirilabilir.
-    var freeView by remember { mutableStateOf(false) }
     val animationProgress = remember { Animatable(0f) }
 
     // Animasyon hizi secimi kalicidir (SharedPreferences).
@@ -142,15 +140,14 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
             Cube3DView(
                 faces = cubeState.faces,
                 onSquareClick = { face, index ->
-                    // Sadece secili yuz boyanir; yan yuze dokunma
-                    // adimi degistirmez.
-                    if (!isAnimating && face == selectedFace) {
+                    // Serbest calisma: dokunulan kare secili renge boyanir.
+                    if (!isAnimating) {
                         viewModel.setColor(face, index)
                     }
                 },
                 animatingMove = animatingMove,
                 animationProgress = animationProgress.value,
-                focusFace = if (solution.isEmpty() && !freeView) selectedFace else null
+                focusFace = null
             )
         }
 
@@ -191,10 +188,6 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        OutlinedButton(onClick = { freeView = !freeView }) {
-            Text(if (freeView) "Renklere Dön" else "Küpü Döndür / Yakınlaştır")
-        }
-        Spacer(modifier = Modifier.height(8.dp))
         Text("Bir Renk Seç", color = Color.White, fontSize = 16.sp)
 
         Spacer(modifier = Modifier.height(8.dp))
