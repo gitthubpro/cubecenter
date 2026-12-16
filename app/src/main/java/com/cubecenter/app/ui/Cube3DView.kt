@@ -11,6 +11,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import com.cubecenter.app.model.CubeColor
 import com.cubecenter.app.model.Face
@@ -183,7 +185,7 @@ fun Cube3DView(
             Face.D -> { rotationY = 0f; rotationX = -1.5708f }
             null -> { rotationY = -0.785f; rotationX = 0.5f }
         }
-        scale = if (focusFace == null) 1f else 1.25f
+        scale = if (focusFace == null) 1f else 2.3f
     }
 
     fun rotate(v: Vec3): Vec3 {
@@ -259,7 +261,9 @@ fun Cube3DView(
     Canvas(
         modifier = modifier
             .fillMaxSize()
-            .pointerInput(Unit) {
+            .pointerInput(focusFace) {
+                // Renk girisinde surukleme kupu dondurmez; dokunma boyar.
+                if (focusFace != null) return@pointerInput
                 detectTransformGestures { _, pan, zoom, _ ->
                     scale *= zoom
                     rotationY -= pan.x * 0.01f
@@ -292,20 +296,40 @@ fun Cube3DView(
             drawPath(path, sq.color)
             drawPath(path, Color.Black, style = Stroke(width = 4f))
             if (sq.isWhiteCenter) {
-                // Sembol, karenin koselerine gore iki dogrusal (bilinear)
-                // eslemeyle cizilir; boylece kup dondurulurken ve hamle
-                // animasyonu sirasinda kareyle birlikte dogru doner.
+                // Beyaz merkezde renkli "Cube" yazisi
                 val c = sq.corners
+                val center = Offset(
+                    c.map { it.x }.average().toFloat(),
+                    c.map { it.y }.average().toFloat()
+                )
                 val edgeLength = (c[1] - c[0]).getDistance()
-                drawWhiteCenterSymbol(strokeWidth = edgeLength * 0.035f) { u, v ->
-                    val w0 = (1f - u) * (1f - v) / 4f
-                    val w1 = (1f + u) * (1f - v) / 4f
-                    val w2 = (1f + u) * (1f + v) / 4f
-                    val w3 = (1f - u) * (1f + v) / 4f
-                    Offset(
-                        c[0].x * w0 + c[1].x * w1 + c[2].x * w2 + c[3].x * w3,
-                        c[0].y * w0 + c[1].y * w1 + c[2].y * w2 + c[3].y * w3
-                    )
+                val letters = listOf(
+                    "C" to Color(0xFF00A651),
+                    "u" to Color(0xFF0051BA),
+                    "b" to Color(0xFFFF8A00),
+                    "e" to Color(0xFFC41E3A)
+                )
+                drawIntoCanvas { canvas ->
+                    val paint = android.graphics.Paint().apply {
+                        isAntiAlias = true
+                        textSize = edgeLength * 0.34f
+                        typeface = android.graphics.Typeface.DEFAULT_BOLD
+                        textAlign = android.graphics.Paint.Align.LEFT
+                    }
+                    val totalWidth = letters.sumOf {
+                        paint.measureText(it.first).toDouble()
+                    }.toFloat()
+                    var x = center.x - totalWidth / 2f
+                    val y = center.y + paint.textSize * 0.35f
+                    for ((letter, color) in letters) {
+                        paint.color = android.graphics.Color.rgb(
+                            (color.red * 255).toInt(),
+                            (color.green * 255).toInt(),
+                            (color.blue * 255).toInt()
+                        )
+                        canvas.nativeCanvas.drawText(letter, x, y, paint)
+                        x += paint.measureText(letter)
+                    }
                 }
             }
         }
