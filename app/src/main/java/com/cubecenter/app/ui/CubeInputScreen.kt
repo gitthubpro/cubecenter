@@ -127,7 +127,6 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
         }
     }
 
-    var autoPlay by remember { mutableStateOf(false) }
     LaunchedEffect(autoPlay, solutionStep, animatingMove) {
         if (autoPlay && animatingMove == null &&
             solution.isNotEmpty() && solutionStep < solution.size
