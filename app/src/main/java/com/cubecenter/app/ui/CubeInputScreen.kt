@@ -109,7 +109,10 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
         modifier = Modifier
             .fillMaxSize()
             .background(DarkBackground)
-            .verticalScroll(rememberScrollState())
+            .then(
+                if (isLandscape) Modifier.verticalScroll(rememberScrollState())
+                else Modifier
+            )
             .padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -127,7 +130,10 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(if (isLandscape) 200.dp else 320.dp)
+                .then(
+                    if (isLandscape) Modifier.height(200.dp)
+                    else Modifier.weight(1f)
+                )
                 .background(DarkSurface, RoundedCornerShape(16.dp)),
             contentAlignment = Alignment.Center
         ) {
