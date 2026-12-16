@@ -105,6 +105,7 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
         )
     }
     val coroutineScope = rememberCoroutineScope()
+    var autoPlay by remember { mutableStateOf(false) }
     val isAnimating = animatingMove != null
 
     fun animateStep(move: String, after: () -> Unit) {
@@ -124,6 +125,21 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
             animatingMove = null
             animationProgress.snapTo(0f)
         }
+    }
+
+    var autoPlay by remember { mutableStateOf(false) }
+    LaunchedEffect(autoPlay, solutionStep, animatingMove) {
+        if (autoPlay && animatingMove == null &&
+            solution.isNotEmpty() && solutionStep < solution.size
+        ) {
+            kotlinx.coroutines.delay(600)
+            if (autoPlay && animatingMove == null &&
+                solutionStep < solution.size
+            ) {
+                animateStep(solution[solutionStep]) { viewModel.nextStep() }
+            }
+        }
+        if (solutionStep >= solution.size) autoPlay = false
     }
 
     fun inverseMove(move: String): String = when {
@@ -282,29 +298,29 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
         // Animasyon hizi secimi. Animasyon sirasinda da degistirilebilir;
         // yeni hiz bir sonraki adimda gecerli olur.
         Text("Animasyon Hızı", color = Color.White, fontSize = 16.sp)
-        Spacer(modifier = Modifier.height(8.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly
-        ) {
-            AnimationSpeed.values().forEach { speed ->
-                val onSelect = {
-                    animationSpeed = speed
-                    preferences.edit()
-                        .putString("animation_speed", speed.name)
-                        .apply()
+        Slider(
+            value = when (animationSpeed) {
+                AnimationSpeed.SLOW -> 0f
+                AnimationSpeed.NORMAL -> 0.5f
+                AnimationSpeed.FAST -> 1f
+            },
+            onValueChange = { value ->
+                val speed = when {
+                    value < 0.25f -> AnimationSpeed.SLOW
+                    value < 0.75f -> AnimationSpeed.NORMAL
+                    else -> AnimationSpeed.FAST
                 }
-                if (speed == animationSpeed) {
-                    Button(onClick = onSelect) {
-                        Text(speed.label)
-                    }
-                } else {
-                    OutlinedButton(onClick = onSelect) {
-                        Text(speed.label)
-                    }
-                }
-            }
-        }
+                animationSpeed = speed
+                preferences.edit().putString("animation_speed", speed.name).apply()
+            },
+            valueRange = 0f..1f,
+            steps = 1,
+            modifier = Modifier.fillMaxWidth(0.85f)
+        )
+        Text(
+            animationSpeed.label,
+            color = Color(0xFFB0BEC5), fontSize = 13.sp
+        )
 
         if (errorMessage != null) {
             Spacer(modifier = Modifier.height(12.dp))
@@ -351,6 +367,22 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
                     ),
                     color = Color(0xFFB0BEC5),
                     fontSize = 14.sp
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Button(onClick = { autoPlay = !autoPlay }) {
+                    Text(if (autoPlay) "⏸ Duraklat" else "▶ Otomatik Oynat")
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Text(
+                    "$solutionStep / ${solution.size}",
+                    color = Color.White, fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(top = 10.dp)
                 )
             }
             Spacer(modifier = Modifier.height(8.dp))
