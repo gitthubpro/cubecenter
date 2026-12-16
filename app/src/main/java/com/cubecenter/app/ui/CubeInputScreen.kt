@@ -4,8 +4,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -25,11 +27,16 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
     val cubeState by viewModel.cubeState.collectAsState()
     val selectedFace by viewModel.selectedFace.collectAsState()
     val selectedColor by viewModel.selectedColor.collectAsState()
+    val solution by viewModel.solution.collectAsState()
+    val solutionStep by viewModel.solutionStep.collectAsState()
+    val errorMessage by viewModel.errorMessage.collectAsState()
+    val isSolving by viewModel.isSolving.collectAsState()
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(DarkBackground)
+            .verticalScroll(rememberScrollState())
             .padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -45,7 +52,7 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f)
+                .height(320.dp)
                 .background(DarkSurface, RoundedCornerShape(16.dp)),
             contentAlignment = Alignment.Center
         ) {
@@ -70,7 +77,7 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
         Spacer(modifier = Modifier.height(8.dp))
 
         val faceColors = cubeState.faces[selectedFace] ?: Array(9) { CubeColor.WHITE }
-        
+
         Column(
             modifier = Modifier.size(150.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -88,7 +95,11 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
                                 .weight(1f)
                                 .fillMaxHeight()
                                 .background(color, RoundedCornerShape(8.dp))
-                                .border(1.dp, Color.Black, RoundedCornerShape(8.dp))
+                                .border(
+                                    width = if (index == 4) 3.dp else 1.dp,
+                                    color = if (index == 4) Color.White else Color.Black,
+                                    shape = RoundedCornerShape(8.dp)
+                                )
                                 .clickable { viewModel.setColor(selectedFace, index) }
                         )
                     }
@@ -99,7 +110,7 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
         Spacer(modifier = Modifier.height(16.dp))
 
         Text("Bir Renk Seç", color = Color.White, fontSize = 16.sp)
-        
+
         Spacer(modifier = Modifier.height(8.dp))
 
         Row(
@@ -138,5 +149,79 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
                 Text("Sonraki >")
             }
         }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
+            Button(onClick = { viewModel.solve() }, enabled = !isSolving) {
+                Text(if (isSolving) "Çözülüyor..." else "Çöz")
+            }
+            Button(onClick = { viewModel.scrambleCube() }) {
+                Text("Karıştır")
+            }
+            Button(onClick = { viewModel.resetCube() }) {
+                Text("Sıfırla")
+            }
+        }
+
+        if (errorMessage != null) {
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = errorMessage!!,
+                color = Color(0xFFFF8A80),
+                fontSize = 15.sp
+            )
+        }
+
+        if (solution.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                text = "Çözüm (${solution.size} hamle)",
+                color = Color.White,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = solution.mapIndexed { index, move ->
+                    if (index == solutionStep) "[$move]" else move
+                }.joinToString(" "),
+                color = Color.White,
+                fontSize = 16.sp
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = when {
+                    solutionStep >= solution.size -> "Küp çözüldü!"
+                    solutionStep == 0 -> "Başlamak için Sonraki Adım'a basın. İlk hamle: ${solution[0]}"
+                    else -> "Adım $solutionStep/${solution.size} uygulandı. Sıradaki: ${solution[solutionStep]}"
+                },
+                color = Color.White,
+                fontSize = 15.sp
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Button(
+                    onClick = { viewModel.previousStep() },
+                    enabled = solutionStep > 0
+                ) {
+                    Text("< Önceki Adım")
+                }
+                Button(
+                    onClick = { viewModel.nextStep() },
+                    enabled = solutionStep < solution.size
+                ) {
+                    Text("Sonraki Adım >")
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
     }
 }

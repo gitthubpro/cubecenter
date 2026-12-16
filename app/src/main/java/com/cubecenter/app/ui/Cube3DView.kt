@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -21,11 +20,51 @@ import kotlin.math.sin
 data class FaceSquare(
     val face: Face,
     val index: Int,
-    val path: Path,
+    val corners: List<Offset>,
     val color: Color,
-    val z: Float,
-    val bounds: Rect
+    val z: Float
 )
+
+private data class Vec3(val x: Float, val y: Float, val z: Float) {
+    operator fun plus(other: Vec3) = Vec3(x + other.x, y + other.y, z + other.z)
+    operator fun times(s: Float) = Vec3(x * s, y * s, z * s)
+}
+
+/**
+ * Kare indeksi (satir * 3 + sutun) ile 3B konum eslemesi.
+ * 2B izgara ve cozucu ile ayni tanim kullanilir:
+ * her yuz disaridan bakildiginda satirlar yukaridan asagiya,
+ * sutunlar soldan saga siralanir.
+ */
+private fun squareCenter(face: Face, index: Int): Vec3 {
+    val row = index / 3
+    val col = index % 3
+    val a = (col - 1) * (2f / 3f)
+    val b = (1 - row) * (2f / 3f)
+    return when (face) {
+        Face.U -> Vec3(a, 1f, -b)
+        Face.D -> Vec3(a, -1f, b)
+        Face.F -> Vec3(a, b, 1f)
+        Face.B -> Vec3(-a, b, -1f)
+        Face.L -> Vec3(-1f, b, a)
+        Face.R -> Vec3(1f, b, -a)
+    }
+}
+
+private fun faceNormal(face: Face): Vec3 = when (face) {
+    Face.U -> Vec3(0f, 1f, 0f)
+    Face.D -> Vec3(0f, -1f, 0f)
+    Face.F -> Vec3(0f, 0f, 1f)
+    Face.B -> Vec3(0f, 0f, -1f)
+    Face.L -> Vec3(-1f, 0f, 0f)
+    Face.R -> Vec3(1f, 0f, 0f)
+}
+
+private fun faceTangents(face: Face): Pair<Vec3, Vec3> = when (face) {
+    Face.U, Face.D -> Vec3(1f, 0f, 0f) to Vec3(0f, 0f, 1f)
+    Face.F, Face.B -> Vec3(1f, 0f, 0f) to Vec3(0f, 1f, 0f)
+    Face.L, Face.R -> Vec3(0f, 0f, 1f) to Vec3(0f, 1f, 0f)
+}
 
 @Composable
 fun Cube3DView(
@@ -36,6 +75,58 @@ fun Cube3DView(
     var rotationX by remember { mutableStateOf(0.5f) }
     var rotationY by remember { mutableStateOf(-0.785f) }
     var scale by remember { mutableStateOf(1f) }
+
+    fun rotate(v: Vec3): Vec3 {
+        val cosY = cos(rotationY)
+        val sinY = sin(rotationY)
+        val x1 = v.x * cosY + v.z * sinY
+        val z1 = -v.x * sinY + v.z * cosY
+        val cosX = cos(rotationX)
+        val sinX = sin(rotationX)
+        val y1 = v.y * cosX - z1 * sinX
+        val z2 = v.y * sinX + z1 * cosX
+        return Vec3(x1, y1, z2)
+    }
+
+    fun buildSquares(width: Float, height: Float): List<FaceSquare> {
+        val cubeSize = min(width, height) * 0.35f * scale
+        val cx = width / 2
+        val cy = height / 2
+
+        fun project(v: Vec3): Offset {
+            val factor = 1f / (5f - v.z)
+            return Offset(cx + v.x * factor * cubeSize, cy - v.y * factor * cubeSize)
+        }
+
+        val squares = mutableListOf<FaceSquare>()
+        for (face in Face.values()) {
+            val colors = faces[face] ?: continue
+            // Yuz izleyiciye donuk degilse cizme (donmus normalin z'si pozitifse onde)
+            if (rotate(faceNormal(face)).z < 0f) continue
+            val (t1, t2) = faceTangents(face)
+            val half = 1f / 3f
+            for (index in 0 until 9) {
+                val center = squareCenter(face, index)
+                val cornerVecs = listOf(
+                    center + t1 * -half + t2 * -half,
+                    center + t1 * half + t2 * -half,
+                    center + t1 * half + t2 * half,
+                    center + t1 * -half + t2 * half
+                ).map { rotate(it) }
+                squares.add(
+                    FaceSquare(
+                        face = face,
+                        index = index,
+                        corners = cornerVecs.map { project(it) },
+                        color = colors.getOrNull(index)?.toComposeColor() ?: Color.Gray,
+                        z = cornerVecs.map { it.z }.average().toFloat()
+                    )
+                )
+            }
+        }
+        // Arkadan one dogru ciz
+        return squares.sortedBy { it.z }
+    }
 
     Canvas(
         modifier = modifier
@@ -49,104 +140,10 @@ fun Cube3DView(
             }
             .pointerInput(faces) {
                 detectTapGestures { offset ->
-                    val tapSquares = mutableListOf<FaceSquare>()
-                    val cubeSize = min(size.width, size.height) * 0.35f * scale
-                    val cx = size.width / 2
-                    val cy = size.height / 2
-
-                    fun rotate(x: Float, y: Float, z: Float): Triple<Float, Float, Float> {
-                        val cosY = cos(rotationY)
-                        val sinY = sin(rotationY)
-                        val x1 = x * cosY + z * sinY
-                        val z1 = -x * sinY + z * cosY
-                        val cosX = cos(rotationX)
-                        val sinX = sin(rotationX)
-                        val y1 = y * cosX - z1 * sinX
-                        val z2 = y * sinX + z1 * cosX
-                        return Triple(x1, y1, z2)
-                    }
-
-                    fun project(x: Float, y: Float, z: Float): Offset {
-                        val cameraZ = 5f
-                        val pz = z + cameraZ
-                        val factor = 1f / pz
-                        return Offset(cx + x * factor * cubeSize, cy - y * factor * cubeSize)
-                    }
-
-                    fun addFaceForTap(face: Face, ax1: Char, ax2: Char, axF: Char, fVal: Float) {
-                        val colors = faces[face] ?: return
-                        val steps = listOf(-1f, -1f/3f, 1f/3f, 1f)
-                        var index = 0
-                        for (i in 0 until 3) {
-                            for (j in 0 until 3) {
-                                val u1 = steps[i]
-                                val u2 = steps[i+1]
-                                val v1 = steps[j]
-                                val v2 = steps[j+1]
-
-                                fun getPt(u: Float, v: Float): Triple<Float, Float, Float> {
-                                    var x = 0f; var y = 0f; var z = 0f
-                                    when (axF) {
-                                        'x' -> { x = fVal; if (ax1 == 'y') { y = u; z = v } else { y = v; z = u } }
-                                        'y' -> { y = fVal; if (ax1 == 'x') { x = u; z = v } else { x = v; z = u } }
-                                        'z' -> { z = fVal; if (ax1 == 'x') { x = u; y = v } else { x = v; y = u } }
-                                    }
-                                    return Triple(x, y, z)
-                                }
-
-                                val p1 = getPt(u1, v1)
-                                val p2 = getPt(u2, v1)
-                                val p3 = getPt(u2, v2)
-                                val p4 = getPt(u1, v2)
-
-                                val r1 = rotate(p1.first, p1.second, p1.third)
-                                val r2 = rotate(p2.first, p2.second, p2.third)
-                                val r3 = rotate(p3.first, p3.second, p3.third)
-                                val r4 = rotate(p4.first, p4.second, p4.third)
-
-                                val zAvgTap = (r1.third + r2.third + r3.third + r4.third) / 4f
-                                
-                                if (zAvgTap > 1.5f) {
-                                    index++
-                                    continue
-                                }
-
-                                val o1 = project(r1.first, r1.second, r1.third)
-                                val o2 = project(r2.first, r2.second, r2.third)
-                                val o3 = project(r3.first, r3.second, r3.third)
-                                val o4 = project(r4.first, r4.second, r4.third)
-
-                                val path = Path().apply {
-                                    moveTo(o1.x, o1.y)
-                                    lineTo(o2.x, o2.y)
-                                    lineTo(o3.x, o3.y)
-                                    lineTo(o4.x, o4.y)
-                                    close()
-                                }
-
-                                val minX = minOf(o1.x, o2.x, o3.x, o4.x)
-                                val maxX = maxOf(o1.x, o2.x, o3.x, o4.x)
-                                val minY = minOf(o1.y, o2.y, o3.y, o4.y)
-                                val maxY = maxOf(o1.y, o2.y, o3.y, o4.y)
-                                val bounds = Rect(minX, minY, maxX, maxY)
-
-                                val color = colors.getOrNull(index)?.toComposeColor() ?: Color.Gray
-                                tapSquares.add(FaceSquare(face, index, path, color, zAvgTap, bounds))
-                                index++
-                            }
-                        }
-                    }
-
-                    addFaceForTap(Face.F, 'x', 'y', 'z', 1f)
-                    addFaceForTap(Face.U, 'x', 'z', 'y', 1f)
-                    addFaceForTap(Face.R, 'y', 'z', 'x', 1f)
-                    addFaceForTap(Face.B, 'x', 'y', 'z', -1f)
-                    addFaceForTap(Face.D, 'x', 'z', 'y', -1f)
-                    addFaceForTap(Face.L, 'y', 'z', 'x', -1f)
-
-                    tapSquares.sortBy { it.z }
-                    for (sq in tapSquares) {
-                        if (sq.bounds.contains(offset)) {
+                    val squares = buildSquares(size.width.toFloat(), size.height.toFloat())
+                    // En ondeki kareden basla
+                    for (sq in squares.asReversed()) {
+                        if (pointInQuad(offset, sq.corners)) {
                             onSquareClick(sq.face, sq.index)
                             break
                         }
@@ -154,107 +151,35 @@ fun Cube3DView(
                 }
             }
     ) {
-        val cubeSize = min(size.width, size.height) * 0.35f * scale
-        val cx = size.width / 2
-        val cy = size.height / 2
-
-        fun rotate(x: Float, y: Float, z: Float): Triple<Float, Float, Float> {
-            val cosY = cos(rotationY)
-            val sinY = sin(rotationY)
-            val x1 = x * cosY + z * sinY
-            val z1 = -x * sinY + z * cosY
-            val cosX = cos(rotationX)
-            val sinX = sin(rotationX)
-            val y1 = y * cosX - z1 * sinX
-            val z2 = y * sinX + z1 * cosX
-            return Triple(x1, y1, z2)
-        }
-
-        fun project(x: Float, y: Float, z: Float): Offset {
-            val cameraZ = 5f
-            val pz = z + cameraZ
-            val factor = 1f / pz
-            return Offset(cx + x * factor * cubeSize, cy - y * factor * cubeSize)
-        }
-
-        val squares = mutableListOf<FaceSquare>()
-
-        fun addFaceForDraw(face: Face, ax1: Char, ax2: Char, axF: Char, fVal: Float) {
-            val colors = faces[face] ?: return
-            val steps = listOf(-1f, -1f/3f, 1f/3f, 1f)
-            var index = 0
-            for (i in 0 until 3) {
-                for (j in 0 until 3) {
-                    val u1 = steps[i]
-                    val u2 = steps[i+1]
-                    val v1 = steps[j]
-                    val v2 = steps[j+1]
-
-                    fun getPt(u: Float, v: Float): Triple<Float, Float, Float> {
-                        var x = 0f; var y = 0f; var z = 0f
-                        when (axF) {
-                            'x' -> { x = fVal; if (ax1 == 'y') { y = u; z = v } else { y = v; z = u } }
-                            'y' -> { y = fVal; if (ax1 == 'x') { x = u; z = v } else { x = v; z = u } }
-                            'z' -> { z = fVal; if (ax1 == 'x') { x = u; y = v } else { x = v; y = u } }
-                        }
-                        return Triple(x, y, z)
-                    }
-
-                    val p1 = getPt(u1, v1)
-                    val p2 = getPt(u2, v1)
-                    val p3 = getPt(u2, v2)
-                    val p4 = getPt(u1, v2)
-
-                    val r1 = rotate(p1.first, p1.second, p1.third)
-                    val r2 = rotate(p2.first, p2.second, p2.third)
-                    val r3 = rotate(p3.first, p3.second, p3.third)
-                    val r4 = rotate(p4.first, p4.second, p4.third)
-
-                    val zAvgDraw = (r1.third + r2.third + r3.third + r4.third) / 4f
-
-                    if (zAvgDraw > 1.5f) {
-                        index++
-                        continue
-                    }
-
-                    val o1 = project(r1.first, r1.second, r1.third)
-                    val o2 = project(r2.first, r2.second, r2.third)
-                    val o3 = project(r3.first, r3.second, r3.third)
-                    val o4 = project(r4.first, r4.second, r4.third)
-
-                    val path = Path().apply {
-                        moveTo(o1.x, o1.y)
-                        lineTo(o2.x, o2.y)
-                        lineTo(o3.x, o3.y)
-                        lineTo(o4.x, o4.y)
-                        close()
-                    }
-
-                    val minX = minOf(o1.x, o2.x, o3.x, o4.x)
-                    val maxX = maxOf(o1.x, o2.x, o3.x, o4.x)
-                    val minY = minOf(o1.y, o2.y, o3.y, o4.y)
-                    val maxY = maxOf(o1.y, o2.y, o3.y, o4.y)
-                    val bounds = Rect(minX, minY, maxX, maxY)
-
-                    val color = colors.getOrNull(index)?.toComposeColor() ?: Color.Gray
-                    squares.add(FaceSquare(face, index, path, color, zAvgDraw, bounds))
-                    index++
+        for (sq in buildSquares(size.width, size.height)) {
+            val path = Path().apply {
+                moveTo(sq.corners[0].x, sq.corners[0].y)
+                for (i in 1 until sq.corners.size) {
+                    lineTo(sq.corners[i].x, sq.corners[i].y)
                 }
+                close()
             }
-        }
-
-        addFaceForDraw(Face.F, 'x', 'y', 'z', 1f)
-        addFaceForDraw(Face.U, 'x', 'z', 'y', 1f)
-        addFaceForDraw(Face.R, 'y', 'z', 'x', 1f)
-        addFaceForDraw(Face.B, 'x', 'y', 'z', -1f)
-        addFaceForDraw(Face.D, 'x', 'z', 'y', -1f)
-        addFaceForDraw(Face.L, 'y', 'z', 'x', -1f)
-
-        squares.sortBy { it.z }
-
-        for (sq in squares) {
-            drawPath(sq.path, sq.color)
-            drawPath(sq.path, Color.Black, style = Stroke(width = 4f))
+            drawPath(path, sq.color)
+            drawPath(path, Color.Black, style = Stroke(width = 4f))
         }
     }
+}
+
+private fun pointInQuad(point: Offset, corners: List<Offset>): Boolean {
+    var sign = 0
+    for (i in corners.indices) {
+        val a = corners[i]
+        val b = corners[(i + 1) % corners.size]
+        val cross = (b.x - a.x) * (point.y - a.y) - (b.y - a.y) * (point.x - a.x)
+        val currentSign = when {
+            cross > 0f -> 1
+            cross < 0f -> -1
+            else -> 0
+        }
+        if (currentSign != 0) {
+            if (sign == 0) sign = currentSign
+            else if (sign != currentSign) return false
+        }
+    }
+    return true
 }
