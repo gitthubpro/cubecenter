@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -103,6 +104,10 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
         else -> move + "'"
     }
 
+    val isLandscape =
+        LocalConfiguration.current.orientation ==
+            android.content.res.Configuration.ORIENTATION_LANDSCAPE
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -177,7 +182,7 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(320.dp)
+                .height(if (isLandscape) 200.dp else 320.dp)
                 .background(DarkSurface, RoundedCornerShape(16.dp)),
             contentAlignment = Alignment.Center
         ) {
@@ -196,19 +201,70 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
 
         Spacer(modifier = Modifier.height(16.dp))
 
+        val centersNow = CubeOrientation.centerColors(topColor, frontColor)
+        val entryOrder = listOf(Face.F, Face.R, Face.B, Face.L, Face.U, Face.D)
+        val stepIndex = entryOrder.indexOf(selectedFace) + 1
+        val centerName = centersNow?.get(selectedFace)?.displayName ?: ""
+        val faceTitle = when (selectedFace) {
+            Face.F -> "Ön yüz"
+            Face.R -> "Sağ yüz"
+            Face.B -> "Arka yüz"
+            Face.L -> "Sol yüz"
+            Face.U -> "Üst yüz"
+            Face.D -> "Alt yüz"
+        }
+        val turnHint = when (selectedFace) {
+            Face.F -> "Küpü ${topColor.displayName} merkez üstte, " +
+                "${frontColor.displayName} merkez sana bakacak şekilde tut. " +
+                "Önündeki yüzü gir."
+            Face.R -> "Üst merkez yukarıda kalsın. Küpü üstten bakınca " +
+                "saat yönünde çevir; sağdaki yüz önüne gelsin."
+            Face.B -> "Aynı yönde bir kez daha çevir; arkadaki yüz önüne gelsin."
+            Face.L -> "Aynı yönde bir kez daha çevir; soldaki yüz önüne gelsin."
+            Face.U -> "Küpü başlangıçtaki gibi tut (${topColor.displayName} üstte, " +
+                "${frontColor.displayName} önde), sonra üst yüzü kendine doğru yatırıp gir. " +
+                "Karenin alt kenarı ${frontColor.displayName} merkeze komşu olmalı."
+            Face.D -> "Küpü başlangıçtaki gibi tut, sonra alt yüzü kendinden " +
+                "uzaklaştırarak yatırıp gir. Karenin üst kenarı " +
+                "${frontColor.displayName} merkeze komşu olmalı."
+        }
         Text(
-            text = "Yüz: ${selectedFace.name}",
+            text = "Adım $stepIndex/6 · $faceTitle (merkez: $centerName)",
             color = Color.White,
             fontSize = 18.sp,
-            fontWeight = FontWeight.Medium
+            fontWeight = FontWeight.Bold
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = turnHint,
+            color = Color(0xFFB0BEC5),
+            fontSize = 14.sp
         )
 
         Spacer(modifier = Modifier.height(8.dp))
 
         val faceColors = cubeState.faces[selectedFace] ?: Array(9) { CubeColor.WHITE }
 
+        // Karenin dort kenarinin hangi merkezlere komsu oldugu:
+        // kupu dogru yonde tuttugunu buradan kontrol et.
+        val neighbors = when (selectedFace) {
+            Face.U -> listOf(Face.B, Face.F, Face.L, Face.R)
+            Face.D -> listOf(Face.F, Face.B, Face.L, Face.R)
+            Face.F -> listOf(Face.U, Face.D, Face.L, Face.R)
+            Face.B -> listOf(Face.U, Face.D, Face.R, Face.L)
+            Face.R -> listOf(Face.U, Face.D, Face.F, Face.B)
+            Face.L -> listOf(Face.U, Face.D, Face.B, Face.F)
+        }
+        fun neighborLabel(face: Face): String =
+            centersNow?.get(face)?.displayName ?: ""
+        Text(
+            text = "↑ ${neighborLabel(neighbors[0])} merkezine komşu kenar",
+            color = Color(0xFFB0BEC5), fontSize = 13.sp
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+
         Column(
-            modifier = Modifier.size(150.dp),
+            modifier = Modifier.size(if (isLandscape) 120.dp else 150.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             for (row in 0 until 3) {
@@ -241,6 +297,14 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
                 }
             }
         }
+
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = "↓ ${neighborLabel(neighbors[1])} · " +
+                "← ${neighborLabel(neighbors[2])} · " +
+                "→ ${neighborLabel(neighbors[3])} merkezlerine komşu kenarlar",
+            color = Color(0xFFB0BEC5), fontSize = 13.sp
+        )
 
         Spacer(modifier = Modifier.height(16.dp))
 

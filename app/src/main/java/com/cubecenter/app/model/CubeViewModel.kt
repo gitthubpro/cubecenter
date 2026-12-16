@@ -10,7 +10,7 @@ class CubeViewModel : ViewModel() {
     private val _cubeState = MutableStateFlow(RubikCube())
     val cubeState: StateFlow<RubikCube> = _cubeState.asStateFlow()
 
-    private val _selectedFace = MutableStateFlow(Face.U)
+    private val _selectedFace = MutableStateFlow(Face.F)
     val selectedFace: StateFlow<Face> = _selectedFace.asStateFlow()
 
     private val _selectedColor = MutableStateFlow(CubeColor.WHITE)
@@ -95,9 +95,10 @@ class CubeViewModel : ViewModel() {
     }
 
     fun changeFace(direction: Int) {
-        val faces = Face.values()
+        // Rehberli giris sirasi: on, sag, arka, sol, ust, alt.
+        val faces = listOf(Face.F, Face.R, Face.B, Face.L, Face.U, Face.D)
         val currentIndex = faces.indexOf(_selectedFace.value)
-        val newIndex = (currentIndex + direction + faces.size) % faces.size
+        val newIndex = (currentIndex + direction).coerceIn(0, faces.size - 1)
         _selectedFace.value = faces[newIndex]
     }
 
