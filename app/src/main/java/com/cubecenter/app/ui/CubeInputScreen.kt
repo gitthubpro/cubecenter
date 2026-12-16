@@ -229,8 +229,14 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
                                     color = if (index == 4) Color.White else Color.Black,
                                     shape = RoundedCornerShape(8.dp)
                                 )
-                                .clickable(enabled = !isAnimating) { viewModel.setColor(selectedFace, index) }
-                        )
+                                .clickable(enabled = !isAnimating) { viewModel.setColor(selectedFace, index) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            // Beyaz merkezde kucuk renkli kup sembolu
+                            if (index == 4 && faceColors[index] == CubeColor.WHITE) {
+                                WhiteCenterSymbol(modifier = Modifier.fillMaxSize(0.62f))
+                            }
+                        }
                     }
                 }
             }

@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import com.cubecenter.app.model.CubeColor
@@ -22,8 +23,59 @@ data class FaceSquare(
     val index: Int,
     val corners: List<Offset>,
     val color: Color,
-    val z: Float
+    val z: Float,
+    val isWhiteCenter: Boolean = false
 )
+
+/**
+ * Beyaz merkez sembolu: gercek kupteki merkez logosuna benzer sekilde
+ * beyaz merkez karesinin ortasina cizilen kucuk renkli kup simgesi.
+ * Telifli logo kopyalanmaz; Canvas ile uc renkli yuzden olusan
+ * izometrik mini kup cizilir. Noktalar karenin merkezine gore
+ * normalize edilmistir (x saga, y yukari; kare kenari -1..1).
+ */
+private val whiteCenterSymbolFaces: List<Pair<List<Pair<Float, Float>>, Color>> = listOf(
+    // Ust yuz (sari)
+    listOf(0f to 0.52f, 0.45f to 0.26f, 0f to 0f, -0.45f to 0.26f) to Color(0xFFFFD500),
+    // Sol yuz (kirmizi)
+    listOf(-0.45f to 0.26f, 0f to 0f, 0f to -0.52f, -0.45f to -0.26f) to Color(0xFFC41E3A),
+    // Sag yuz (mavi)
+    listOf(0f to 0f, 0.45f to 0.26f, 0.45f to -0.26f, 0f to -0.52f) to Color(0xFF0051BA)
+)
+
+/** Sembol yuzlerini verilen nokta eslemesiyle cizer. */
+private fun DrawScope.drawWhiteCenterSymbol(
+    strokeWidth: Float,
+    mapPoint: (Float, Float) -> Offset
+) {
+    for ((points, color) in whiteCenterSymbolFaces) {
+        val path = Path().apply {
+            val first = mapPoint(points[0].first, points[0].second)
+            moveTo(first.x, first.y)
+            for (i in 1 until points.size) {
+                val p = mapPoint(points[i].first, points[i].second)
+                lineTo(p.x, p.y)
+            }
+            close()
+        }
+        drawPath(path, color)
+        drawPath(path, Color.Black, style = Stroke(width = strokeWidth))
+    }
+}
+
+/**
+ * 2B izgara icin beyaz merkez sembolu. Sadece merkezi beyaz olan
+ * yuzun merkez karesinde gosterilir.
+ */
+@Composable
+fun WhiteCenterSymbol(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val radius = size.minDimension / 2f
+        drawWhiteCenterSymbol(strokeWidth = radius * 0.09f) { x, y ->
+            Offset(center.x + x * radius, center.y - y * radius)
+        }
+    }
+}
 
 private data class Vec3(val x: Float, val y: Float, val z: Float) {
     operator fun plus(other: Vec3) = Vec3(x + other.x, y + other.y, z + other.z)
@@ -175,7 +227,11 @@ fun Cube3DView(
                         index = index,
                         corners = rotatedCorners.map { project(it) },
                         color = colors.getOrNull(index)?.toComposeColor() ?: Color.Gray,
-                        z = rotatedCorners.map { it.z }.average().toFloat()
+                        z = rotatedCorners.map { it.z }.average().toFloat(),
+                        // Sembol sadece merkezi beyaz olan yuzde gorunur;
+                        // yon degisince beyaz merkez nereye giderse oraya gider.
+                        isWhiteCenter = index == 4 &&
+                            colors.getOrNull(index) == CubeColor.WHITE
                     )
                 )
             }
@@ -219,6 +275,23 @@ fun Cube3DView(
             }
             drawPath(path, sq.color)
             drawPath(path, Color.Black, style = Stroke(width = 4f))
+            if (sq.isWhiteCenter) {
+                // Sembol, karenin koselerine gore iki dogrusal (bilinear)
+                // eslemeyle cizilir; boylece kup dondurulurken ve hamle
+                // animasyonu sirasinda kareyle birlikte dogru doner.
+                val c = sq.corners
+                val edgeLength = (c[1] - c[0]).getDistance()
+                drawWhiteCenterSymbol(strokeWidth = edgeLength * 0.035f) { u, v ->
+                    val w0 = (1f - u) * (1f - v) / 4f
+                    val w1 = (1f + u) * (1f - v) / 4f
+                    val w2 = (1f + u) * (1f + v) / 4f
+                    val w3 = (1f - u) * (1f + v) / 4f
+                    Offset(
+                        c[0].x * w0 + c[1].x * w1 + c[2].x * w2 + c[3].x * w3,
+                        c[0].y * w0 + c[1].y * w1 + c[2].y * w2 + c[3].y * w3
+                    )
+                }
+            }
         }
     }
 }
