@@ -21,6 +21,7 @@ object CubeOrientation {
         CubeColor.ORANGE -> CubeColor.RED
         CubeColor.GREEN -> CubeColor.BLUE
         CubeColor.BLUE -> CubeColor.GREEN
+        CubeColor.GRAY -> CubeColor.GRAY
     }
 
     /** On merkez, ust merkezle ayni veya onun karsiti olamaz. */
@@ -37,6 +38,7 @@ object CubeOrientation {
         CubeColor.ORANGE -> intArrayOf(-1, 0, 0)
         CubeColor.GREEN -> intArrayOf(0, 0, 1)
         CubeColor.BLUE -> intArrayOf(0, 0, -1)
+        CubeColor.GRAY -> intArrayOf(0, 0, 0)
     }
 
     private fun colorOfAxis(axis: IntArray): CubeColor =
