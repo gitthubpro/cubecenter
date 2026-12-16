@@ -1,5 +1,6 @@
 package com.cubecenter.app.ui
 
+import android.content.Context
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -17,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -27,6 +29,24 @@ import com.cubecenter.app.model.CubeViewModel
 import com.cubecenter.app.model.Face
 import com.cubecenter.app.ui.theme.*
 import kotlinx.coroutines.launch
+
+/**
+ * Cozum adimi animasyonunun hizi. Ceyrek tur suresi tanimlidir;
+ * yarim tur (2) orantili olarak 1,5 kat uzun surer.
+ */
+private enum class AnimationSpeed(val label: String, val quarterTurnMillis: Int) {
+    SLOW("Yavaş", 1200),
+    NORMAL("Normal", 400),
+    FAST("Hızlı", 200);
+
+    fun durationFor(move: String): Int =
+        if (move.contains("2")) quarterTurnMillis * 3 / 2 else quarterTurnMillis
+
+    companion object {
+        fun fromName(name: String?): AnimationSpeed =
+            values().firstOrNull { it.name == name } ?: NORMAL
+    }
+}
 
 @Composable
 fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
@@ -44,17 +64,32 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
     // animasyon bitince kup durumu guncellenir.
     var animatingMove by remember { mutableStateOf<String?>(null) }
     val animationProgress = remember { Animatable(0f) }
+
+    // Animasyon hizi secimi kalicidir (SharedPreferences).
+    val context = LocalContext.current
+    val preferences = remember {
+        context.getSharedPreferences("cubecenter_settings", Context.MODE_PRIVATE)
+    }
+    var animationSpeed by remember {
+        mutableStateOf(
+            AnimationSpeed.fromName(preferences.getString("animation_speed", null))
+        )
+    }
     val coroutineScope = rememberCoroutineScope()
     val isAnimating = animatingMove != null
 
     fun animateStep(move: String, after: () -> Unit) {
         if (animatingMove != null) return // Cift tiklama animasyonu bozamaz
+        // Sure, adim baslarken secili hizdan alinir; animasyon sirasinda
+        // hiz degisirse suren animasyon etkilenmez, yeni hiz sonraki
+        // adimda gecerli olur.
+        val durationMillis = animationSpeed.durationFor(move)
         coroutineScope.launch {
             animatingMove = move
             animationProgress.snapTo(0f)
             animationProgress.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = if (move.contains("2")) 600 else 400)
+                animationSpec = tween(durationMillis = durationMillis)
             )
             after()
             animatingMove = null
@@ -258,6 +293,35 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
             }
             Button(onClick = { viewModel.resetCube() }, enabled = !isAnimating) {
                 Text("Sıfırla")
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // Animasyon hizi secimi. Animasyon sirasinda da degistirilebilir;
+        // yeni hiz bir sonraki adimda gecerli olur.
+        Text("Animasyon Hızı", color = Color.White, fontSize = 16.sp)
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
+            AnimationSpeed.values().forEach { speed ->
+                val onSelect = {
+                    animationSpeed = speed
+                    preferences.edit()
+                        .putString("animation_speed", speed.name)
+                        .apply()
+                }
+                if (speed == animationSpeed) {
+                    Button(onClick = onSelect) {
+                        Text(speed.label)
+                    }
+                } else {
+                    OutlinedButton(onClick = onSelect) {
+                        Text(speed.label)
+                    }
+                }
             }
         }
 
