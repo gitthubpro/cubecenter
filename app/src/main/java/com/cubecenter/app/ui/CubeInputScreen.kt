@@ -264,7 +264,7 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
                                 },
                             contentAlignment = Alignment.Center
                         ) {
-                            if (index == 4 && faceColors[index] == CubeColor.WHITE) {
+                            if (index == 4 && selectedFace == Face.F) {
                                 Text(
                                     "Cube",
                                     color = Color(0xFFC41E3A),

@@ -248,8 +248,7 @@ fun Cube3DView(
                         z = rotatedCorners.map { it.z }.average().toFloat(),
                         // Sembol sadece merkezi beyaz olan yuzde gorunur;
                         // yon degisince beyaz merkez nereye giderse oraya gider.
-                        isWhiteCenter = index == 4 &&
-                            colors.getOrNull(index) == CubeColor.WHITE
+                        isWhiteCenter = face == Face.F && index == 4
                     )
                 )
             }
