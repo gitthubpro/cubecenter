@@ -25,7 +25,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.cubecenter.app.model.CubeColor
-import com.cubecenter.app.model.CubeOrientation
 import com.cubecenter.app.model.CubeViewModel
 import com.cubecenter.app.model.Face
 import com.cubecenter.app.ui.theme.*
@@ -54,8 +53,6 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
     val cubeState by viewModel.cubeState.collectAsState()
     val selectedFace by viewModel.selectedFace.collectAsState()
     val selectedColor by viewModel.selectedColor.collectAsState()
-    val topColor by viewModel.topColor.collectAsState()
-    val frontColor by viewModel.frontColor.collectAsState()
     val solution by viewModel.solution.collectAsState()
     val solutionStep by viewModel.solutionStep.collectAsState()
     val errorMessage by viewModel.errorMessage.collectAsState()
@@ -125,58 +122,6 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Kup yonu secimi: merkezler boyanamaz, kullanici kupu
-        // elinde nasil tuttugunu ust/on merkez rengiyle belirtir.
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(DarkSurface, RoundedCornerShape(16.dp))
-                .padding(12.dp)
-        ) {
-            Text(
-                text = "Küp Yönü (Merkezler)",
-                color = Color.White,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Medium
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            OrientationColorRow(
-                label = "Üst:",
-                selected = topColor,
-                enabled = !isAnimating && !isSolving,
-                isOptionEnabled = { true },
-                onSelect = { viewModel.setTopColor(it) }
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            OrientationColorRow(
-                label = "Ön:",
-                selected = frontColor,
-                enabled = !isAnimating && !isSolving,
-                isOptionEnabled = { CubeOrientation.isValidFront(topColor, it) },
-                onSelect = { viewModel.setFrontColor(it) }
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            val centers = CubeOrientation.centerColors(topColor, frontColor)
-            Text(
-                text = if (centers != null) {
-                    "Üst ${topColor.displayName} · Ön ${frontColor.displayName} · " +
-                        "Sağ ${centers.getValue(Face.R).displayName} · " +
-                        "Arka ${centers.getValue(Face.B).displayName}"
-                } else {
-                    ""
-                },
-                color = Color.White,
-                fontSize = 14.sp
-            )
-            Text(
-                text = "Küpü elinizde tuttuğunuz gibi seçin; diğer merkezler " +
-                    "otomatik yerleşir. Yön değişince küp sıfırlanır, " +
-                    "sonra kareleri boyayın.",
-                color = Color(0xFFB0BEC5),
-                fontSize = 13.sp
-            )
-        }
-
         Spacer(modifier = Modifier.height(16.dp))
 
         Box(
@@ -201,10 +146,10 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        val centersNow = CubeOrientation.centerColors(topColor, frontColor)
+        val centersNow = cubeState.faces.mapValues { it.value[4] }
         val entryOrder = listOf(Face.F, Face.R, Face.B, Face.L, Face.U, Face.D)
         val stepIndex = entryOrder.indexOf(selectedFace) + 1
-        val centerName = centersNow?.get(selectedFace)?.displayName ?: ""
+        val centerName = centersNow[selectedFace]?.displayName ?: ""
         val faceTitle = when (selectedFace) {
             Face.F -> "Ön yüz"
             Face.R -> "Sağ yüz"
@@ -214,19 +159,12 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
             Face.D -> "Alt yüz"
         }
         val turnHint = when (selectedFace) {
-            Face.F -> "Küpü ${topColor.displayName} merkez üstte, " +
-                "${frontColor.displayName} merkez sana bakacak şekilde tut. " +
-                "Önündeki yüzü gir."
-            Face.R -> "Üst merkez yukarıda kalsın. Küpü üstten bakınca " +
-                "saat yönünde çevir; sağdaki yüz önüne gelsin."
+            Face.F -> "Küpü elinde rahat tut; sana bakan yüzü, merkeziyle birlikte gir."
+            Face.R -> "Üst yüz yukarıda kalsın. Küpü üstten bakınca saat yönünde çevir; sağdaki yüz önüne gelsin."
             Face.B -> "Aynı yönde bir kez daha çevir; arkadaki yüz önüne gelsin."
             Face.L -> "Aynı yönde bir kez daha çevir; soldaki yüz önüne gelsin."
-            Face.U -> "Küpü başlangıçtaki gibi tut (${topColor.displayName} üstte, " +
-                "${frontColor.displayName} önde), sonra üst yüzü kendine doğru yatırıp gir. " +
-                "Karenin alt kenarı ${frontColor.displayName} merkeze komşu olmalı."
-            Face.D -> "Küpü başlangıçtaki gibi tut, sonra alt yüzü kendinden " +
-                "uzaklaştırarak yatırıp gir. Karenin üst kenarı " +
-                "${frontColor.displayName} merkeze komşu olmalı."
+            Face.U -> "Küpü ilk tuttuğun yöne geri getir, üst yüzü kendine doğru yatırıp gir. Alt kenar, ilk girdiğin ön merkeze komşu olmalı."
+            Face.D -> "Küpü ilk tuttuğun yöne geri getir, alt yüzü kendinden uzaklaştırarak yatırıp gir. Üst kenar, ilk girdiğin ön merkeze komşu olmalı."
         }
         Text(
             text = "Adım $stepIndex/6 · $faceTitle (merkez: $centerName)",
@@ -256,7 +194,7 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
             Face.L -> listOf(Face.U, Face.D, Face.B, Face.F)
         }
         fun neighborLabel(face: Face): String =
-            centersNow?.get(face)?.displayName ?: ""
+            centersNow[face]?.displayName ?: ""
         Text(
             text = "↑ ${neighborLabel(neighbors[0])} merkezine komşu kenar",
             color = Color(0xFFB0BEC5), fontSize = 13.sp
@@ -461,47 +399,5 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
         }
 
         Spacer(modifier = Modifier.height(16.dp))
-    }
-}
-
-/**
- * Yon secimi icin renk daireleri satiri.
- * Gecersiz secenekler (orn. onde ustun aynisi/karsiti) soluk gosterilir.
- */
-@Composable
-private fun OrientationColorRow(
-    label: String,
-    selected: CubeColor,
-    enabled: Boolean,
-    isOptionEnabled: (CubeColor) -> Boolean,
-    onSelect: (CubeColor) -> Unit
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Text(
-            text = label,
-            color = Color.White,
-            fontSize = 15.sp,
-            modifier = Modifier.width(48.dp)
-        )
-        CubeColor.values().forEach { cubeColor ->
-            val optionEnabled = enabled && isOptionEnabled(cubeColor)
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .alpha(if (optionEnabled) 1f else 0.25f)
-                    .clip(CircleShape)
-                    .background(cubeColor.toComposeColor())
-                    .clickable(enabled = optionEnabled) { onSelect(cubeColor) }
-                    .border(
-                        width = if (selected == cubeColor) 3.dp else 1.dp,
-                        color = if (selected == cubeColor) Color.White else Color.Black,
-                        shape = CircleShape
-                    )
-            )
-        }
     }
 }

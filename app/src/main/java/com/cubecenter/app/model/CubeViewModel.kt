@@ -41,7 +41,6 @@ class CubeViewModel : ViewModel() {
     private var solutionStart: RubikCube? = null
 
     fun setColor(face: Face, index: Int) {
-        if (index == 4) return // Merkez kareler boyanamaz
         val currentCube = _cubeState.value
         val currentColors = currentCube.faces[face]?.copyOf() ?: return
 
@@ -160,12 +159,17 @@ class CubeViewModel : ViewModel() {
     }
 
     fun resetCube() {
-        _cubeState.value = RubikCube.solved(_topColor.value, _frontColor.value)
+        // Girilen merkezler korunur; her yuz merkez rengiyle dolar.
+        val centers = _cubeState.value.faces.mapValues { it.value[4] }
+        _cubeState.value = RubikCube(
+            centers.mapValues { (_, color) -> Array(9) { color } }
+        )
         clearSolution()
     }
 
     fun scrambleCube() {
-        var cube = RubikCube.solved(_topColor.value, _frontColor.value)
+        val centers = _cubeState.value.faces.mapValues { it.value[4] }
+        var cube = RubikCube(centers.mapValues { (_, color) -> Array(9) { color } })
         for (move in RubikCube.generateScramble()) {
             cube = cube.makeMove(move)
         }
