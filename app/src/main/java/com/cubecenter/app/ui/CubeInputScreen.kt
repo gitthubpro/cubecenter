@@ -140,7 +140,8 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
                     }
                 },
                 animatingMove = animatingMove,
-                animationProgress = animationProgress.value
+                animationProgress = animationProgress.value,
+                focusFace = if (solution.isEmpty()) selectedFace else null
             )
         }
 
@@ -159,7 +160,7 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
             Face.D -> "Alt yüz"
         }
         val turnHint = when (selectedFace) {
-            Face.F -> "Küpü elinde rahat tut; sana bakan yüzü, merkeziyle birlikte gir."
+            Face.F -> "Küpü elinde rahat tut; sana bakan yüzü, merkeziyle birlikte yukarıdaki küpe dokunarak gir."
             Face.R -> "Üst yüz yukarıda kalsın. Küpü üstten bakınca saat yönünde çevir; sağdaki yüz önüne gelsin."
             Face.B -> "Aynı yönde bir kez daha çevir; arkadaki yüz önüne gelsin."
             Face.L -> "Aynı yönde bir kez daha çevir; soldaki yüz önüne gelsin."
@@ -180,71 +181,6 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
         )
 
         Spacer(modifier = Modifier.height(8.dp))
-
-        val faceColors = cubeState.faces[selectedFace] ?: Array(9) { CubeColor.WHITE }
-
-        // Karenin dort kenarinin hangi merkezlere komsu oldugu:
-        // kupu dogru yonde tuttugunu buradan kontrol et.
-        val neighbors = when (selectedFace) {
-            Face.U -> listOf(Face.B, Face.F, Face.L, Face.R)
-            Face.D -> listOf(Face.F, Face.B, Face.L, Face.R)
-            Face.F -> listOf(Face.U, Face.D, Face.L, Face.R)
-            Face.B -> listOf(Face.U, Face.D, Face.R, Face.L)
-            Face.R -> listOf(Face.U, Face.D, Face.F, Face.B)
-            Face.L -> listOf(Face.U, Face.D, Face.B, Face.F)
-        }
-        fun neighborLabel(face: Face): String =
-            centersNow[face]?.displayName ?: ""
-        Text(
-            text = "↑ ${neighborLabel(neighbors[0])} merkezine komşu kenar",
-            color = Color(0xFFB0BEC5), fontSize = 13.sp
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-
-        Column(
-            modifier = Modifier.size(if (isLandscape) 120.dp else 150.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            for (row in 0 until 3) {
-                Row(
-                    modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    for (col in 0 until 3) {
-                        val index = row * 3 + col
-                        val color = faceColors[index].toComposeColor()
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .background(color, RoundedCornerShape(8.dp))
-                                .border(
-                                    width = if (index == 4) 3.dp else 1.dp,
-                                    color = if (index == 4) Color.White else Color.Black,
-                                    shape = RoundedCornerShape(8.dp)
-                                )
-                                .clickable(enabled = !isAnimating) { viewModel.setColor(selectedFace, index) },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            // Beyaz merkezde kucuk renkli kup sembolu
-                            if (index == 4 && faceColors[index] == CubeColor.WHITE) {
-                                WhiteCenterSymbol(modifier = Modifier.fillMaxSize(0.62f))
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = "↓ ${neighborLabel(neighbors[1])} · " +
-                "← ${neighborLabel(neighbors[2])} · " +
-                "→ ${neighborLabel(neighbors[3])} merkezlerine komşu kenarlar",
-            color = Color(0xFFB0BEC5), fontSize = 13.sp
-        )
-
-        Spacer(modifier = Modifier.height(16.dp))
 
         Text("Bir Renk Seç", color = Color.White, fontSize = 16.sp)
 

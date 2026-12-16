@@ -164,11 +164,27 @@ fun Cube3DView(
     onSquareClick: (Face, Int) -> Unit,
     modifier: Modifier = Modifier,
     animatingMove: String? = null,
-    animationProgress: Float = 0f
+    animationProgress: Float = 0f,
+    focusFace: Face? = null
 ) {
     var rotationX by remember { mutableStateOf(0.5f) }
     var rotationY by remember { mutableStateOf(-0.785f) }
     var scale by remember { mutableStateOf(1f) }
+
+    // Renk girisinde secili yuz tam karsidan, giris karesiyle
+    // ayni yonelimde gosterilir; renkler dogrudan bu kupe islenir.
+    LaunchedEffect(focusFace) {
+        when (focusFace) {
+            Face.F -> { rotationY = 0f; rotationX = 0f }
+            Face.R -> { rotationY = -1.5708f; rotationX = 0f }
+            Face.B -> { rotationY = 3.1416f; rotationX = 0f }
+            Face.L -> { rotationY = 1.5708f; rotationX = 0f }
+            Face.U -> { rotationY = 0f; rotationX = 1.5708f }
+            Face.D -> { rotationY = 0f; rotationX = -1.5708f }
+            null -> { rotationY = -0.785f; rotationX = 0.5f }
+        }
+        scale = if (focusFace == null) 1f else 1.25f
+    }
 
     fun rotate(v: Vec3): Vec3 {
         val cosY = cos(rotationY)
