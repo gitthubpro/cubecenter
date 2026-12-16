@@ -48,6 +48,37 @@ private enum class AnimationSpeed(val label: String, val quarterTurnMillis: Int)
     }
 }
 
+
+/**
+ * Hamleyi, kupun o anki merkez renklerine gore aciklar.
+ * Ornek: "R" -> kirmizi merkezli sag yuz saat yonunde.
+ */
+private fun moveExplanation(move: String, centers: Map<Face, CubeColor>): String {
+    val face = when (move.firstOrNull()) {
+        'U' -> Face.U; 'D' -> Face.D; 'L' -> Face.L
+        'R' -> Face.R; 'F' -> Face.F; else -> Face.B
+    }
+    val faceName = when (face) {
+        Face.U -> "üst"; Face.D -> "alt"; Face.L -> "sol"
+        Face.R -> "sağ"; Face.F -> "ön"; Face.B -> "arka"
+    }
+    val center = centers[face]?.displayName ?: ""
+    val direction = when {
+        move.contains("2") -> "yarım tur (180°) çevir"
+        move.endsWith("'") -> "saat yönünün tersine çeyrek tur çevir"
+        else -> "saat yönünde çeyrek tur çevir"
+    }
+    val effect = when (face) {
+        Face.U -> "Üst katman döner; üstteki köşe ve kenarlar yer değiştirir, alt katmanlar bozulmaz."
+        Face.D -> "Alt katman döner; alttaki parçalar üst katmanlara dokunmadan yer değiştirir."
+        Face.L -> "Sol katman döner; soldaki sütun üst, ön, alt ve arka arasında dolaşır."
+        Face.R -> "Sağ katman döner; sağdaki sütun üst, arka, alt ve ön arasında dolaşır."
+        Face.F -> "Ön katman döner; öndeki parçalar üst, sağ, alt ve sol kenarlara taşınır."
+        Face.B -> "Arka katman döner; arkadaki parçalar üst, sol, alt ve sağ kenarlara taşınır."
+    }
+    return "$center merkezli $faceName yüzü ($move) $direction. $effect"
+}
+
 @Composable
 fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
     val cubeState by viewModel.cubeState.collectAsState()
@@ -311,6 +342,17 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
                 color = Color.White,
                 fontSize = 15.sp
             )
+            if (solutionStep < solution.size) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = moveExplanation(
+                        solution[solutionStep],
+                        cubeState.faces.mapValues { it.value[4] }
+                    ),
+                    color = Color(0xFFB0BEC5),
+                    fontSize = 14.sp
+                )
+            }
             Spacer(modifier = Modifier.height(8.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -340,6 +382,41 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
             }
         }
 
+        Spacer(modifier = Modifier.height(20.dp))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(DarkSurface, RoundedCornerShape(16.dp))
+                .padding(14.dp)
+        ) {
+            Text(
+                "Nasıl Çalışır? Balık Tutmayı Öğren",
+                color = Color.White, fontSize = 16.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                "1) Merkezler küpün iskeletidir: birbirine göre hiç yer " +
+                    "değiştirmezler. Karşıt çiftler Beyaz-Sarı, Kırmızı-Turuncu, " +
+                    "Yeşil-Mavi'dir. Bu yüzden bir parçanın evi, merkezlerin " +
+                    "kesişimidir; örneğin kırmızı-yeşil kenar, kırmızı ve yeşil " +
+                    "merkezlerin arasına aittir.\n\n" +
+                    "2) Renkleri girerken küpü nasıl tutuyorsan öyle gir; " +
+                    "merkezler dahil her kareyi boyayabilirsin. Çözüm " +
+                    "boyunca küpü aynı yönde tut, yoksa hamleler başka " +
+                    "yüzlere gider.\n\n" +
+                    "3) Hamle harfleri yüzleri söyler: U üst, D alt, L sol, " +
+                    "R sağ, F ön, B arka. Harf tek başına saat yönünde çeyrek " +
+                    "tur, kesme işareti (') ters yön, 2 ise yarım tur demektir. " +
+                    "Her adımda hangi merkezli yüzü neden çevirdiğin " +
+                    "açıklamada yazar.\n\n" +
+                    "4) Çözücü önce köşe ve kenarların yönünü düzeltir, " +
+                    "sonra parçaları evlerine taşır. Adımları izlerken " +
+                    "parçaların merkezlere göre nereye gittiğine bak; " +
+                    "mantığı kavradıkça küpü kendin çözmeye başlarsın.",
+                color = Color(0xFFB0BEC5), fontSize = 14.sp
+            )
+        }
         Spacer(modifier = Modifier.height(16.dp))
     }
 }
