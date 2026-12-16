@@ -7,7 +7,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlin.concurrent.thread
 
 class CubeViewModel : ViewModel() {
-    private val _cubeState = MutableStateFlow(RubikCube())
+    private val _cubeState = MutableStateFlow(
+        RubikCube(Face.values().associateWith { Array(9) { CubeColor.GRAY } })
+    )
     val cubeState: StateFlow<RubikCube> = _cubeState.asStateFlow()
 
     private val _selectedFace = MutableStateFlow(Face.F)
@@ -159,17 +161,14 @@ class CubeViewModel : ViewModel() {
     }
 
     fun resetCube() {
-        // Girilen merkezler korunur; her yuz merkez rengiyle dolar.
-        val centers = _cubeState.value.faces.mapValues { it.value[4] }
         _cubeState.value = RubikCube(
-            centers.mapValues { (_, color) -> Array(9) { color } }
+            Face.values().associateWith { Array(9) { CubeColor.GRAY } }
         )
         clearSolution()
     }
 
     fun scrambleCube() {
-        val centers = _cubeState.value.faces.mapValues { it.value[4] }
-        var cube = RubikCube(centers.mapValues { (_, color) -> Array(9) { color } })
+        var cube = RubikCube()
         for (move in RubikCube.generateScramble()) {
             cube = cube.makeMove(move)
         }

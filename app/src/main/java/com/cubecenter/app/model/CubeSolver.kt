@@ -24,6 +24,7 @@ object CubeSolver {
         CubeColor.YELLOW -> 3
         CubeColor.ORANGE -> 4
         CubeColor.BLUE -> 5
+        CubeColor.GRAY -> 6
     }
 
     private fun indexColor(index: Int): CubeColor = when (index) {
@@ -459,6 +460,9 @@ object CubeSolver {
         // Merkezler secilen yonde olabilir; standart duzenin
         // dondurulmus hali olmalari yeterli. Sonra kup standart
         // yone normalize edilip kontroller oyle yapilir.
+        if (cube.faces.values.any { stickers -> stickers.any { it == CubeColor.GRAY } }) {
+            return "Boyanmamış kareler var; bütün kareleri doldurun."
+        }
         val normalized = CubeOrientation.normalize(cube)
             ?: return "Merkez renkleri standart düzene uymuyor. " +
                 "Karşıt çiftler Beyaz-Sarı, Kırmızı-Turuncu, Yeşil-Mavi olmalı; " +
@@ -516,6 +520,9 @@ object CubeSolver {
     fun solve(cube: RubikCube): List<String>? {
         // Secilen yondeki kup standart yone cevrilir; hamleler
         // yuzlere gore oldugu icin cozum aynen gecerlidir.
+        if (cube.faces.values.any { stickers -> stickers.any { it == CubeColor.GRAY } }) {
+            return "Boyanmamış kareler var; bütün kareleri doldurun."
+        }
         val normalized = CubeOrientation.normalize(cube) ?: return null
         val fl = cubeToFacelets(normalized)
         val cubie = faceletsToCubie(fl) ?: return null

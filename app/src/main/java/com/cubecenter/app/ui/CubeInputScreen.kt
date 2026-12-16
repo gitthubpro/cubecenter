@@ -290,7 +290,7 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
                 .padding(12.dp),
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {
-            CubeColor.values().forEach { cubeColor ->
+            CubeColor.values().filter { it != CubeColor.GRAY }.forEach { cubeColor ->
                 val count = cubeState.faces.values.sumOf { stickers ->
                     stickers.count { it == cubeColor }
                 }
