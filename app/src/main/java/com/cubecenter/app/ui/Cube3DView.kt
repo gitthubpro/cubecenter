@@ -262,9 +262,14 @@ fun Cube3DView(
             .fillMaxSize()
             .pointerInput(focusFace) {
                 detectTransformGestures { _, pan, zoom, _ ->
-                    scale *= zoom
-                    rotationY -= pan.x * 0.01f
-                    rotationX += pan.y * 0.01f
+                    // Parmakla bire bir senkron: kupun gorunen genisligi
+                    // kadar suruklemek yaklasik yarim tur dondurur.
+                    val cubeWidth = min(size.width, size.height) * 0.7f * scale
+                    val radiansPerPixel = 3.1416f / cubeWidth.coerceAtLeast(1f)
+                    scale = (scale * zoom).coerceIn(0.5f, 4f)
+                    rotationY -= pan.x * radiansPerPixel
+                    rotationX = (rotationX + pan.y * radiansPerPixel)
+                        .coerceIn(-1.5708f, 1.5708f)
                 }
             }
             .pointerInput(faces, animatingMove) {
