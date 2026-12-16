@@ -140,8 +140,9 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
             Cube3DView(
                 faces = cubeState.faces,
                 onSquareClick = { face, index ->
-                    if (!isAnimating) {
-                        viewModel.setFace(face)
+                    // Sadece secili yuz boyanir; yan yuze dokunma
+                    // adimi degistirmez.
+                    if (!isAnimating && face == selectedFace) {
                         viewModel.setColor(face, index)
                     }
                 },
