@@ -28,6 +28,12 @@ data class FaceSquare(
 private data class Vec3(val x: Float, val y: Float, val z: Float) {
     operator fun plus(other: Vec3) = Vec3(x + other.x, y + other.y, z + other.z)
     operator fun times(s: Float) = Vec3(x * s, y * s, z * s)
+    fun dot(other: Vec3): Float = x * other.x + y * other.y + z * other.z
+    fun cross(other: Vec3): Vec3 = Vec3(
+        y * other.z - z * other.y,
+        z * other.x - x * other.z,
+        x * other.y - y * other.x
+    )
 }
 
 /**
@@ -66,11 +72,47 @@ private fun faceTangents(face: Face): Pair<Vec3, Vec3> = when (face) {
     Face.L, Face.R -> Vec3(0f, 0f, 1f) to Vec3(0f, 1f, 0f)
 }
 
+/** Rodrigues formuluyle vektorun birim eksen etrafinda dondurulmesi. */
+private fun rotateAroundAxis(v: Vec3, axis: Vec3, angle: Float): Vec3 {
+    val cosA = cos(angle)
+    val sinA = sin(angle)
+    return v * cosA + axis.cross(v) * sinA + axis * (axis.dot(v) * (1f - cosA))
+}
+
+/**
+ * Hamle metnini (orn. "R", "U'", "F2") donen yuz ve toplam aciya cevirir.
+ * Aci, yuzun dis normali etrafindadir: saat yonu ceyrek tur -90 derece,
+ * ters tur +90 derece, yarim tur -180 derecedir. Bu, CubeSolver icindeki
+ * geometrik permutasyonla bire bir aynidir; animasyon bitince ekrandaki
+ * kup, cozcunun urettigi yeni durumla cakisir.
+ */
+private fun parseMove(move: String): Pair<Face, Float>? {
+    if (move.isEmpty()) return null
+    val face = when (move[0]) {
+        'U' -> Face.U
+        'D' -> Face.D
+        'L' -> Face.L
+        'R' -> Face.R
+        'F' -> Face.F
+        'B' -> Face.B
+        else -> return null
+    }
+    val quarter = (Math.PI / 2).toFloat()
+    val angle = when {
+        move.contains("2") -> -2f * quarter
+        move.contains("'") -> quarter
+        else -> -quarter
+    }
+    return face to angle
+}
+
 @Composable
 fun Cube3DView(
     faces: Map<Face, Array<CubeColor>>,
     onSquareClick: (Face, Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    animatingMove: String? = null,
+    animationProgress: Float = 0f
 ) {
     var rotationX by remember { mutableStateOf(0.5f) }
     var rotationY by remember { mutableStateOf(-0.785f) }
@@ -98,28 +140,42 @@ fun Cube3DView(
             return Offset(cx + v.x * factor * cubeSize, cy - v.y * factor * cubeSize)
         }
 
+        // Animasyon varsa donen dilimin ekseni ve o anki acisi
+        val parsed = animatingMove?.let { parseMove(it) }
+        val moveAxis = parsed?.let { faceNormal(it.first) }
+        val moveAngle = (parsed?.second ?: 0f) * animationProgress.coerceIn(0f, 1f)
+
         val squares = mutableListOf<FaceSquare>()
         for (face in Face.values()) {
             val colors = faces[face] ?: continue
-            // Yuz izleyiciye donuk degilse cizme (donmus normalin z'si pozitifse onde)
-            if (rotate(faceNormal(face)).z < 0f) continue
             val (t1, t2) = faceTangents(face)
             val half = 1f / 3f
             for (index in 0 until 9) {
                 val center = squareCenter(face, index)
-                val cornerVecs = listOf(
+                var normal = faceNormal(face)
+                var cornerVecs = listOf(
                     center + t1 * -half + t2 * -half,
                     center + t1 * half + t2 * -half,
                     center + t1 * half + t2 * half,
                     center + t1 * -half + t2 * half
-                ).map { rotate(it) }
+                )
+                // Kare donen dilimdeyse (merkezi eksen yonunde dis katmandaysa)
+                // koseleri ve normali hamle acisiyla dondur
+                if (moveAxis != null && center.dot(moveAxis) > 0.5f) {
+                    cornerVecs = cornerVecs.map { rotateAroundAxis(it, moveAxis, moveAngle) }
+                    normal = rotateAroundAxis(normal, moveAxis, moveAngle)
+                }
+                // Kare izleyiciye donuk degilse cizme
+                // (donmus normalin bakis yonundeki bileseni pozitifse onde)
+                if (rotate(normal).z <= 0f) continue
+                val rotatedCorners = cornerVecs.map { rotate(it) }
                 squares.add(
                     FaceSquare(
                         face = face,
                         index = index,
-                        corners = cornerVecs.map { project(it) },
+                        corners = rotatedCorners.map { project(it) },
                         color = colors.getOrNull(index)?.toComposeColor() ?: Color.Gray,
-                        z = cornerVecs.map { it.z }.average().toFloat()
+                        z = rotatedCorners.map { it.z }.average().toFloat()
                     )
                 )
             }
@@ -138,8 +194,10 @@ fun Cube3DView(
                     rotationX += pan.y * 0.01f
                 }
             }
-            .pointerInput(faces) {
+            .pointerInput(faces, animatingMove) {
                 detectTapGestures { offset ->
+                    // Animasyon sirasinda boyama yapilamaz
+                    if (animatingMove != null) return@detectTapGestures
                     val squares = buildSquares(size.width.toFloat(), size.height.toFloat())
                     // En ondeki kareden basla
                     for (sq in squares.asReversed()) {

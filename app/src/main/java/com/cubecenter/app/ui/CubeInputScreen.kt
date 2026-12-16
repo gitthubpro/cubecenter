@@ -1,5 +1,7 @@
 package com.cubecenter.app.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,6 +23,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.cubecenter.app.model.CubeColor
 import com.cubecenter.app.model.CubeViewModel
 import com.cubecenter.app.ui.theme.*
+import kotlinx.coroutines.launch
 
 @Composable
 fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
@@ -31,6 +34,34 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
     val solutionStep by viewModel.solutionStep.collectAsState()
     val errorMessage by viewModel.errorMessage.collectAsState()
     val isSolving by viewModel.isSolving.collectAsState()
+
+    // Cozum adimi animasyonu: hamle once 3B kupte donerek gosterilir,
+    // animasyon bitince kup durumu guncellenir.
+    var animatingMove by remember { mutableStateOf<String?>(null) }
+    val animationProgress = remember { Animatable(0f) }
+    val coroutineScope = rememberCoroutineScope()
+    val isAnimating = animatingMove != null
+
+    fun animateStep(move: String, after: () -> Unit) {
+        if (animatingMove != null) return // Cift tiklama animasyonu bozamaz
+        coroutineScope.launch {
+            animatingMove = move
+            animationProgress.snapTo(0f)
+            animationProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = if (move.contains("2")) 600 else 400)
+            )
+            after()
+            animatingMove = null
+            animationProgress.snapTo(0f)
+        }
+    }
+
+    fun inverseMove(move: String): String = when {
+        move.contains("2") -> move
+        move.endsWith("'") -> move.dropLast(1)
+        else -> move + "'"
+    }
 
     Column(
         modifier = Modifier
@@ -59,9 +90,13 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
             Cube3DView(
                 faces = cubeState.faces,
                 onSquareClick = { face, index ->
-                    viewModel.setFace(face)
-                    viewModel.setColor(face, index)
-                }
+                    if (!isAnimating) {
+                        viewModel.setFace(face)
+                        viewModel.setColor(face, index)
+                    }
+                },
+                animatingMove = animatingMove,
+                animationProgress = animationProgress.value
             )
         }
 
@@ -100,7 +135,7 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
                                     color = if (index == 4) Color.White else Color.Black,
                                     shape = RoundedCornerShape(8.dp)
                                 )
-                                .clickable { viewModel.setColor(selectedFace, index) }
+                                .clickable(enabled = !isAnimating) { viewModel.setColor(selectedFace, index) }
                         )
                     }
                 }
@@ -126,7 +161,7 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
                         .size(40.dp)
                         .clip(CircleShape)
                         .background(cubeColor.toComposeColor())
-                        .clickable { viewModel.setSelectedColor(cubeColor) }
+                        .clickable(enabled = !isAnimating) { viewModel.setSelectedColor(cubeColor) }
                         .border(
                             width = if (selectedColor == cubeColor) 3.dp else 1.dp,
                             color = if (selectedColor == cubeColor) Color.White else Color.Black,
@@ -142,10 +177,10 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Button(onClick = { viewModel.changeFace(-1) }) {
+            Button(onClick = { viewModel.changeFace(-1) }, enabled = !isAnimating) {
                 Text("< Önceki")
             }
-            Button(onClick = { viewModel.changeFace(1) }) {
+            Button(onClick = { viewModel.changeFace(1) }, enabled = !isAnimating) {
                 Text("Sonraki >")
             }
         }
@@ -156,13 +191,13 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {
-            Button(onClick = { viewModel.solve() }, enabled = !isSolving) {
+            Button(onClick = { viewModel.solve() }, enabled = !isSolving && !isAnimating) {
                 Text(if (isSolving) "Çözülüyor..." else "Çöz")
             }
-            Button(onClick = { viewModel.scrambleCube() }) {
+            Button(onClick = { viewModel.scrambleCube() }, enabled = !isAnimating) {
                 Text("Karıştır")
             }
-            Button(onClick = { viewModel.resetCube() }) {
+            Button(onClick = { viewModel.resetCube() }, enabled = !isAnimating) {
                 Text("Sıfırla")
             }
         }
@@ -195,6 +230,7 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
             Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = when {
+                    animatingMove != null -> "Hamle uygulanıyor: $animatingMove"
                     solutionStep >= solution.size -> "Küp çözüldü!"
                     solutionStep == 0 -> "Başlamak için Sonraki Adım'a basın. İlk hamle: ${solution[0]}"
                     else -> "Adım $solutionStep/${solution.size} uygulandı. Sıradaki: ${solution[solutionStep]}"
@@ -208,14 +244,23 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Button(
-                    onClick = { viewModel.previousStep() },
-                    enabled = solutionStep > 0
+                    onClick = {
+                        // Onceki adim: son hamlenin tersi animasyonla gosterilir
+                        animateStep(inverseMove(solution[solutionStep - 1])) {
+                            viewModel.previousStep()
+                        }
+                    },
+                    enabled = solutionStep > 0 && !isAnimating
                 ) {
                     Text("< Önceki Adım")
                 }
                 Button(
-                    onClick = { viewModel.nextStep() },
-                    enabled = solutionStep < solution.size
+                    onClick = {
+                        animateStep(solution[solutionStep]) {
+                            viewModel.nextStep()
+                        }
+                    },
+                    enabled = solutionStep < solution.size && !isAnimating
                 ) {
                     Text("Sonraki Adım >")
                 }
