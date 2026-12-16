@@ -454,13 +454,16 @@ object CubeSolver {
     /** Hata varsa Turkce aciklama, kup gecerliyse null doner. */
     fun validate(cube: RubikCube): String? {
         for (face in Face.values()) {
-            val stickers = cube.faces[face] ?: return "Eksik yüz var."
-            if (stickers[4] != RubikCube.getInitialColorForFace(face)) {
-                return "Merkez renkleri sabit olmalı: ${face.name} yüzünün merkezi " +
-                    "${RubikCube.getInitialColorForFace(face).displayName} olmalı."
-            }
+            cube.faces[face] ?: return "Eksik yüz var."
         }
-        val fl = cubeToFacelets(cube)
+        // Merkezler secilen yonde olabilir; standart duzenin
+        // dondurulmus hali olmalari yeterli. Sonra kup standart
+        // yone normalize edilip kontroller oyle yapilir.
+        val normalized = CubeOrientation.normalize(cube)
+            ?: return "Merkez renkleri standart düzene uymuyor. " +
+                "Karşıt çiftler Beyaz-Sarı, Kırmızı-Turuncu, Yeşil-Mavi olmalı; " +
+                "küpü tutuşunuza göre üst ve ön merkez seçimini kontrol edin."
+        val fl = cubeToFacelets(normalized)
         val counts = IntArray(6)
         for (c in fl) counts[c]++
         for (c in 0 until 6) {
@@ -511,7 +514,10 @@ object CubeSolver {
      * Kup zaten cozulmusse bos liste doner. Gecersiz kupte null doner.
      */
     fun solve(cube: RubikCube): List<String>? {
-        val fl = cubeToFacelets(cube)
+        // Secilen yondeki kup standart yone cevrilir; hamleler
+        // yuzlere gore oldugu icin cozum aynen gecerlidir.
+        val normalized = CubeOrientation.normalize(cube) ?: return null
+        val fl = cubeToFacelets(normalized)
         val cubie = faceletsToCubie(fl) ?: return null
         if (cube.isSolved()) return emptyList()
 

@@ -20,6 +20,21 @@ class RubikCube(
             }
         }
 
+        /**
+         * Secilen yonde (ust/on merkez renkleri) cozulmus kup.
+         * Merkezler secime gore yerlesir, her yuz merkezin rengiyle dolu olur.
+         * Gecersiz secimde standart yone doner.
+         */
+        fun solved(top: CubeColor, front: CubeColor): RubikCube {
+            val centers = CubeOrientation.centerColors(top, front)
+                ?: return RubikCube()
+            return RubikCube(
+                Face.values().associateWith { face ->
+                    Array(9) { centers.getValue(face) }
+                }
+            )
+        }
+
         fun generateScramble(): List<String> {
             val moves = listOf("U", "D", "L", "R", "F", "B")
             val modifiers = listOf("", "'", "2")

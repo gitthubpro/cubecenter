@@ -16,6 +16,14 @@ class CubeViewModel : ViewModel() {
     private val _selectedColor = MutableStateFlow(CubeColor.WHITE)
     val selectedColor: StateFlow<CubeColor> = _selectedColor.asStateFlow()
 
+    /** Kup yonu: ust merkez rengi. Diger merkezler buna gore yerlesir. */
+    private val _topColor = MutableStateFlow(CubeColor.WHITE)
+    val topColor: StateFlow<CubeColor> = _topColor.asStateFlow()
+
+    /** Kup yonu: on merkez rengi (ustun aynisi/karsiti olamaz). */
+    private val _frontColor = MutableStateFlow(CubeColor.GREEN)
+    val frontColor: StateFlow<CubeColor> = _frontColor.asStateFlow()
+
     private val _solution = MutableStateFlow<List<String>>(emptyList())
     val solution: StateFlow<List<String>> = _solution.asStateFlow()
 
@@ -52,6 +60,38 @@ class CubeViewModel : ViewModel() {
 
     fun setSelectedColor(color: CubeColor) {
         _selectedColor.value = color
+    }
+
+    /**
+     * Ust merkez rengini degistirir. On renk yeni ustle cakisiyorsa
+     * (ayni veya karsit) gecerli ilk renge cekilir.
+     * Yon degisimi kupu secilen yonde cozulmus hale sifirlar;
+     * boyanmis kareler korunmaz.
+     */
+    fun setTopColor(color: CubeColor) {
+        if (color == _topColor.value) return
+        _topColor.value = color
+        if (!CubeOrientation.isValidFront(color, _frontColor.value)) {
+            _frontColor.value = CubeColor.values()
+                .first { CubeOrientation.isValidFront(color, it) }
+        }
+        applyOrientation()
+    }
+
+    /**
+     * On merkez rengini degistirir. Gecersiz secim (ustun aynisi
+     * veya karsiti) yok sayilir. Yon degisimi kupu sifirlar.
+     */
+    fun setFrontColor(color: CubeColor) {
+        if (color == _frontColor.value) return
+        if (!CubeOrientation.isValidFront(_topColor.value, color)) return
+        _frontColor.value = color
+        applyOrientation()
+    }
+
+    private fun applyOrientation() {
+        _cubeState.value = RubikCube.solved(_topColor.value, _frontColor.value)
+        clearSolution()
     }
 
     fun changeFace(direction: Int) {
@@ -119,12 +159,12 @@ class CubeViewModel : ViewModel() {
     }
 
     fun resetCube() {
-        _cubeState.value = RubikCube()
+        _cubeState.value = RubikCube.solved(_topColor.value, _frontColor.value)
         clearSolution()
     }
 
     fun scrambleCube() {
-        var cube = RubikCube()
+        var cube = RubikCube.solved(_topColor.value, _frontColor.value)
         for (move in RubikCube.generateScramble()) {
             cube = cube.makeMove(move)
         }

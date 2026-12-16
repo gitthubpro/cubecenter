@@ -14,6 +14,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -21,7 +22,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.cubecenter.app.model.CubeColor
+import com.cubecenter.app.model.CubeOrientation
 import com.cubecenter.app.model.CubeViewModel
+import com.cubecenter.app.model.Face
 import com.cubecenter.app.ui.theme.*
 import kotlinx.coroutines.launch
 
@@ -30,6 +33,8 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
     val cubeState by viewModel.cubeState.collectAsState()
     val selectedFace by viewModel.selectedFace.collectAsState()
     val selectedColor by viewModel.selectedColor.collectAsState()
+    val topColor by viewModel.topColor.collectAsState()
+    val frontColor by viewModel.frontColor.collectAsState()
     val solution by viewModel.solution.collectAsState()
     val solutionStep by viewModel.solutionStep.collectAsState()
     val errorMessage by viewModel.errorMessage.collectAsState()
@@ -77,6 +82,60 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
             fontSize = 20.sp,
             fontWeight = FontWeight.Bold
         )
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // Kup yonu secimi: merkezler boyanamaz, kullanici kupu
+        // elinde nasil tuttugunu ust/on merkez rengiyle belirtir.
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(DarkSurface, RoundedCornerShape(16.dp))
+                .padding(12.dp)
+        ) {
+            Text(
+                text = "Küp Yönü (Merkezler)",
+                color = Color.White,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Medium
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            OrientationColorRow(
+                label = "Üst:",
+                selected = topColor,
+                enabled = !isAnimating && !isSolving,
+                isOptionEnabled = { true },
+                onSelect = { viewModel.setTopColor(it) }
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            OrientationColorRow(
+                label = "Ön:",
+                selected = frontColor,
+                enabled = !isAnimating && !isSolving,
+                isOptionEnabled = { CubeOrientation.isValidFront(topColor, it) },
+                onSelect = { viewModel.setFrontColor(it) }
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            val centers = CubeOrientation.centerColors(topColor, frontColor)
+            Text(
+                text = if (centers != null) {
+                    "Üst ${topColor.displayName} · Ön ${frontColor.displayName} · " +
+                        "Sağ ${centers.getValue(Face.R).displayName} · " +
+                        "Arka ${centers.getValue(Face.B).displayName}"
+                } else {
+                    ""
+                },
+                color = Color.White,
+                fontSize = 14.sp
+            )
+            Text(
+                text = "Küpü elinizde tuttuğunuz gibi seçin; diğer merkezler " +
+                    "otomatik yerleşir. Yön değişince küp sıfırlanır, " +
+                    "sonra kareleri boyayın.",
+                color = Color(0xFFB0BEC5),
+                fontSize = 13.sp
+            )
+        }
 
         Spacer(modifier = Modifier.height(16.dp))
 
@@ -268,5 +327,47 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
         }
 
         Spacer(modifier = Modifier.height(16.dp))
+    }
+}
+
+/**
+ * Yon secimi icin renk daireleri satiri.
+ * Gecersiz secenekler (orn. onde ustun aynisi/karsiti) soluk gosterilir.
+ */
+@Composable
+private fun OrientationColorRow(
+    label: String,
+    selected: CubeColor,
+    enabled: Boolean,
+    isOptionEnabled: (CubeColor) -> Boolean,
+    onSelect: (CubeColor) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = label,
+            color = Color.White,
+            fontSize = 15.sp,
+            modifier = Modifier.width(48.dp)
+        )
+        CubeColor.values().forEach { cubeColor ->
+            val optionEnabled = enabled && isOptionEnabled(cubeColor)
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .alpha(if (optionEnabled) 1f else 0.25f)
+                    .clip(CircleShape)
+                    .background(cubeColor.toComposeColor())
+                    .clickable(enabled = optionEnabled) { onSelect(cubeColor) }
+                    .border(
+                        width = if (selected == cubeColor) 3.dp else 1.dp,
+                        color = if (selected == cubeColor) Color.White else Color.Black,
+                        shape = CircleShape
+                    )
+            )
+        }
     }
 }
