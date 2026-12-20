@@ -333,7 +333,7 @@ fun Cube3DView(
                             val startSquare = squares.asReversed()
                                 .firstOrNull {
                                     pointInQuad(down.position, it.corners)
-                                }?.takeIf { it.index != 4 }
+                                }
                             var total = Offset.Zero
                             var fired = false
                             var lastPos = down.position
@@ -352,14 +352,14 @@ fun Cube3DView(
                                     rotateViewBy(delta, size.width, size.height)
                                 } else if (!fired) {
                                     total += delta
-                                    if (total.getDistance() > 24f) {
+                                    if (total.getDistance() > 14f) {
                                         // HTML turnFromDrag: surukleme
                                         // yonune en uygun katman hamlesi
                                         val p = squareCenter(
                                             startSquare.face, startSquare.index
                                         )
                                         var best: String? = null
-                                        var bestScore = 0.35f
+                                        var bestScore = -1f
                                         for (mf in Face.values()) {
                                             val axis = faceNormal(mf)
                                             if (p.dot(axis) <= 0.5f) continue
@@ -391,8 +391,8 @@ fun Cube3DView(
                     }
                 }
             }
-            .pointerInput(onManualMove != null) {
-                if (manualMoveState.value == null) {
+            .then(
+                if (onManualMove == null) Modifier.pointerInput(Unit) {
                     detectTapGestures { offset ->
                         if (animMoveState.value != null) return@detectTapGestures
                         val squares = buildSquares(
@@ -406,8 +406,8 @@ fun Cube3DView(
                             }
                         }
                     }
-                }
-            }
+                } else Modifier
+            )
     ) {
         for (sq in buildSquares(size.width, size.height)) {
             val path = Path().apply {

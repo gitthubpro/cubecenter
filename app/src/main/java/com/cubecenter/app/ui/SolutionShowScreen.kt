@@ -3,6 +3,8 @@ package com.cubecenter.app.ui
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -22,7 +24,9 @@ import com.cubecenter.app.model.Face
 import com.cubecenter.app.model.RubikCube
 import com.cubecenter.app.ui.theme.DarkBackground
 import com.cubecenter.app.ui.theme.DarkSurface
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -94,17 +98,27 @@ fun SolutionShowScreen(
     // Manuelden otomatiğe: küp kaldığı yerden çözülür
     fun switchToAuto() {
         if (manualBusy) return
-        cubeStart = manualCube
-        moveList = CubeSolver.solve(manualCube)
-            ?: manualHistory.reversed().map { inverseMove(it) }
-        step = 0
+        val from = manualCube
+        val history = manualHistory
         auto = true
         modeChosen = true
-        playing = moveList.isNotEmpty()
-        info = if (moveList.isEmpty())
-            "Küp zaten çözülü kanka."
-        else "Kaldığın yerden otomatik çözüyorum " +
-            "(${moveList.size} hamle), her hamleyi anlatırım."
+        playing = false
+        info = "Çözümü hesaplıyorum kanka, bir saniye..."
+        scope.launch {
+            // Cozucu agir is: ana thread'de calisirsa uygulama
+            // "durduruldu" (ANR) uyarisi verebilir, arka planda calis.
+            val solved = withContext(Dispatchers.Default) {
+                runCatching { CubeSolver.solve(from) }.getOrNull()
+            } ?: history.reversed().map { inverseMove(it) }
+            cubeStart = from
+            moveList = solved
+            step = 0
+            playing = solved.isNotEmpty()
+            info = if (solved.isEmpty())
+                "Küp zaten çözülü kanka."
+            else "Kaldığın yerden otomatik çözüyorum " +
+                "(${solved.size} hamle), her hamleyi anlatırım."
+        }
     }
 
     // Otomatikten manuele: küp o anki durumunda devralınır
@@ -126,14 +140,18 @@ fun SolutionShowScreen(
         val explanation = moveExplanation(move, manualCube)
         scope.launch {
             manualBusy = true
-            manualMove = move
-            manualProgress.snapTo(0f)
-            manualProgress.animateTo(1f, tween(700))
-            manualCube = manualCube.makeMove(move)
-            if (record) manualHistory = manualHistory + move
-            manualMove = null
-            manualProgress.snapTo(0f)
-            manualBusy = false
+            try {
+                manualMove = move
+                manualProgress.snapTo(0f)
+                manualProgress.animateTo(1f, tween(700))
+                manualCube = manualCube.makeMove(move)
+                if (record) manualHistory = manualHistory + move
+            } finally {
+                // Kilit ne olursa olsun acilsin, manuel takili kalmasin
+                manualMove = null
+                manualProgress.snapTo(0f)
+                manualBusy = false
+            }
             info = if (isSolvedCube(manualCube))
                 "🎉 Küp çözüldü! Renkler kendi grubunda toplandı."
             else explanation
@@ -262,10 +280,14 @@ fun SolutionShowScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // Kontroller: tek sutun, her dugme tam genislik, alt alta
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+        // Kontroller: tek yatay sira, klavye arac cubugu gibi
+        // yan yana; sigmazsa yatay kaydirilir.
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             // Mod secimi: Manuel / Otomatik (durum korunarak gecilir)
             Button(
@@ -274,26 +296,26 @@ fun SolutionShowScreen(
                     containerColor = if (!auto) Color(0xFFFF8F00)
                     else MaterialTheme.colorScheme.primary
                 ),
-                modifier = Modifier.fillMaxWidth().height(46.dp)
-            ) { Text("✋ Manuel", fontSize = 16.sp) }
+                modifier = Modifier.height(44.dp)
+            ) { Text("✋ Manuel", fontSize = 14.sp) }
             Button(
                 onClick = { if (!auto) switchToAuto() },
                 colors = ButtonDefaults.buttonColors(
                     containerColor = if (auto) Color(0xFFFF8F00)
                     else MaterialTheme.colorScheme.primary
                 ),
-                modifier = Modifier.fillMaxWidth().height(46.dp)
-            ) { Text("▶ Otomatik", fontSize = 16.sp) }
+                modifier = Modifier.height(44.dp)
+            ) { Text("▶ Otomatik", fontSize = 14.sp) }
 
             if (auto) {
                 Button(
                     onClick = { playing = !playing },
                     enabled = !finished,
-                    modifier = Modifier.fillMaxWidth().height(46.dp)
+                    modifier = Modifier.height(44.dp)
                 ) {
                     Text(
                         if (playing) "⏸ Duraklat" else "▶ Oynat",
-                        fontSize = 15.sp
+                        fontSize = 14.sp
                     )
                 }
                 Button(
@@ -301,12 +323,12 @@ fun SolutionShowScreen(
                         playing = false; info = null; singleStep += 1
                     },
                     enabled = !finished,
-                    modifier = Modifier.fillMaxWidth().height(46.dp)
-                ) { Text("⏭ Tek adım", fontSize = 15.sp) }
+                    modifier = Modifier.height(44.dp)
+                ) { Text("⏭ Tek adım", fontSize = 14.sp) }
                 Button(
                     onClick = { info = null; restart(false) },
-                    modifier = Modifier.fillMaxWidth().height(46.dp)
-                ) { Text("↺ Baştan", fontSize = 15.sp) }
+                    modifier = Modifier.height(44.dp)
+                ) { Text("↺ Baştan", fontSize = 14.sp) }
                 // Hiz: tek dugme, her basinca siradaki hiza gecer
                 val speeds = listOf(
                     0.25f to "Ultra yavaş", 0.5f to "Yavaş",
@@ -320,13 +342,13 @@ fun SolutionShowScreen(
                     colors = ButtonDefaults.buttonColors(
                         containerColor = Color(0xFFFF8F00)
                     ),
-                    modifier = Modifier.fillMaxWidth().height(46.dp)
+                    modifier = Modifier.height(44.dp)
                 ) {
                     Text(
-                        "Hız: " + (speeds.firstOrNull {
+                        "⏩ " + (speeds.firstOrNull {
                             it.first == speed
-                        }?.second ?: "Yavaş") + " (değiştirmek için bas)",
-                        fontSize = 15.sp
+                        }?.second ?: "Yavaş"),
+                        fontSize = 14.sp
                     )
                 }
             } else {
@@ -341,8 +363,8 @@ fun SolutionShowScreen(
                         }
                     },
                     enabled = manualHistory.isNotEmpty() && !manualBusy,
-                    modifier = Modifier.fillMaxWidth().height(46.dp)
-                ) { Text("↩ Geri Al", fontSize = 15.sp) }
+                    modifier = Modifier.height(44.dp)
+                ) { Text("↩ Geri Al", fontSize = 14.sp) }
                 Button(
                     onClick = {
                         if (!manualBusy) {
@@ -352,8 +374,8 @@ fun SolutionShowScreen(
                                 "Karıştır'a basıp kendin çözmeyi dene."
                         }
                     },
-                    modifier = Modifier.fillMaxWidth().height(46.dp)
-                ) { Text("↺ Sıfırla", fontSize = 15.sp) }
+                    modifier = Modifier.height(44.dp)
+                ) { Text("↺ Sıfırla", fontSize = 14.sp) }
             }
 
             Button(
@@ -364,8 +386,17 @@ fun SolutionShowScreen(
                     cubeStart = scrambled
                     manualCube = scrambled
                     manualHistory = emptyList()
-                    moveList = CubeSolver.solve(scrambled)
-                        ?: scramble.reversed().map { inverseMove(it) }
+                    moveList = scramble.reversed().map { inverseMove(it) }
+                    scope.launch {
+                        val solved = withContext(Dispatchers.Default) {
+                            runCatching {
+                                CubeSolver.solve(scrambled)
+                            }.getOrNull()
+                        }
+                        if (solved != null && cubeStart == scrambled) {
+                            moveList = solved
+                        }
+                    }
                     step = 0
                     playing = false
                     info = if (auto)
@@ -374,8 +405,8 @@ fun SolutionShowScreen(
                     else "Karıştırdım (${scramble.size} hamle). " +
                         "Küp senin, parmağınla çevirerek çözmeyi dene."
                 },
-                modifier = Modifier.fillMaxWidth().height(46.dp)
-            ) { Text("🔀 Karıştır", fontSize = 15.sp) }
+                modifier = Modifier.height(44.dp)
+            ) { Text("🔀 Karıştır", fontSize = 14.sp) }
             Button(
                 onClick = {
                     if (auto) {
@@ -383,8 +414,8 @@ fun SolutionShowScreen(
                         restart(true)
                     } else switchToAuto()
                 },
-                modifier = Modifier.fillMaxWidth().height(46.dp)
-            ) { Text("✓ Çöz", fontSize = 15.sp) }
+                modifier = Modifier.height(44.dp)
+            ) { Text("✓ Çöz", fontSize = 14.sp) }
         }
     }
 
