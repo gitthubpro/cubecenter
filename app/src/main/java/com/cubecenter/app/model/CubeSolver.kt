@@ -182,27 +182,71 @@ object CubeSolver {
         else -> pos[2] == -1
     }
 
+    private val coords54: Array<Pair<IntArray, IntArray>> by lazy {
+        Array(54) { i -> faceletCoord(i / 9, i % 9) }
+    }
+    private val indexByCoord: Map<String, Int> by lazy {
+        val map = HashMap<String, Int>()
+        for (i in 0 until 54) {
+            val (p, n) = coords54[i]
+            map["${p[0]},${p[1]},${p[2]}|${n[0]},${n[1]},${n[2]}"] = i
+        }
+        map
+    }
+
+    /** Donus yonu [face] gibi olan ve [inLayerFn] katmanindaki permutasyon. */
+    private fun layerPerm(face: Int, inLayerFn: (IntArray) -> Boolean): IntArray {
+        val perm = IntArray(54) { it }
+        for (src in 0 until 54) {
+            val (p, n) = coords54[src]
+            if (inLayerFn(p)) {
+                val p2 = rotateVec(p, face)
+                val n2 = rotateVec(n, face)
+                val dest = indexByCoord[
+                    "${p2[0]},${p2[1]},${p2[2]}|${n2[0]},${n2[1]},${n2[2]}"]!!
+                perm[dest] = src
+            }
+        }
+        return perm
+    }
+
     /** perm[face][hedef] = kaynak */
     private val facePerms: Array<IntArray> by lazy {
-        val coords = Array(54) { i -> faceletCoord(i / 9, i % 9) }
-        val indexByCoord = HashMap<String, Int>()
-        for (i in 0 until 54) {
-            val (p, n) = coords[i]
-            indexByCoord["${p[0]},${p[1]},${p[2]}|${n[0]},${n[1]},${n[2]}"] = i
+        Array(6) { face -> layerPerm(face) { p -> inLayer(p, face) } }
+    }
+
+    /**
+     * Orta dilim hamleleri: M (x=0, L yonunde), E (y=0, D yonunde),
+     * S (z=0, F yonunde). Merkezler de doner; cozucu normalize
+     * ettigi icin dilim sonrasi otomatik cozum yine calisir.
+     */
+    private val slicePerms: Map<Char, IntArray> by lazy {
+        mapOf(
+            'M' to layerPerm(4) { p -> p[0] == 0 },
+            'E' to layerPerm(3) { p -> p[1] == 0 },
+            'S' to layerPerm(2) { p -> p[2] == 0 }
+        )
+    }
+
+    private fun permForMove(move: String): IntArray? {
+        if (move.isEmpty()) return null
+        val base = slicePerms[move[0]] ?: run {
+            val face = faceLetters.indexOf(move[0])
+            if (face < 0) return null
+            facePerms[face]
         }
-        Array(6) { face ->
-            val perm = IntArray(54) { it }
-            for (src in 0 until 54) {
-                val (p, n) = coords[src]
-                if (inLayer(p, face)) {
-                    val p2 = rotateVec(p, face)
-                    val n2 = rotateVec(n, face)
-                    val dest = indexByCoord["${p2[0]},${p2[1]},${p2[2]}|${n2[0]},${n2[1]},${n2[2]}"]!!
-                    perm[dest] = src
-                }
-            }
-            perm
+        val power = when {
+            move.contains("2") -> 2
+            move.contains("'") -> 3
+            else -> 1
         }
+        var current = IntArray(54) { it }
+        repeat(power) {
+            val next = IntArray(54)
+            for (i in 0 until 54) next[i] = current[base[i]]
+            current = next
+        }
+        return current
     }
 
     /** moveIndex: face * 3 + (power - 1); power 1 = saat yonu, 2 = yarim, 3 = ters */
@@ -222,27 +266,14 @@ object CubeSolver {
      * Etiket sirasi yuz sirasiyla (U, R, F, D, L, B) her yuzde 9 kare.
      * Animasyonda her parcanin nereden nereye gittigini izlemek icin.
      */
-    fun movePermutation(move: String): IntArray {
-        val face = faceLetters.indexOf(move[0])
-        if (face < 0) return IntArray(54) { it }
-        val power = when {
-            move.contains("2") -> 2
-            move.contains("'") -> 3
-            else -> 1
-        }
-        return applyMoveToFacelets(IntArray(54) { it }, face * 3 + power - 1)
-    }
+    fun movePermutation(move: String): IntArray =
+        permForMove(move) ?: IntArray(54) { it }
 
-    /** "R", "U'", "F2" gibi bir hamleyi kupa uygular. */
+    /** "R", "U'", "F2", "M", "E'", "S2" gibi bir hamleyi kupa uygular. */
     fun applyMove(cube: RubikCube, move: String): RubikCube {
-        val face = faceLetters.indexOf(move[0])
-        if (face < 0) return cube
-        val power = when {
-            move.contains("2") -> 2
-            move.contains("'") -> 3
-            else -> 1
-        }
-        return faceletsToCube(applyMoveToFacelets(cubeToFacelets(cube), face * 3 + power - 1))
+        val perm = permForMove(move) ?: return cube
+        val fl = cubeToFacelets(cube)
+        return faceletsToCube(IntArray(54) { i -> fl[perm[i]] })
     }
 
     // ---- Koordinatlar ----

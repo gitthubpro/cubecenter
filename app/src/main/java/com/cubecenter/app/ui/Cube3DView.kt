@@ -134,30 +134,37 @@ private fun rotateAroundAxis(v: Vec3, axis: Vec3, angle: Float): Vec3 {
 }
 
 /**
- * Hamle metnini (orn. "R", "U'", "F2") donen yuz ve toplam aciya cevirir.
- * Aci, yuzun dis normali etrafindadir: saat yonu ceyrek tur -90 derece,
- * ters tur +90 derece, yarim tur -180 derecedir. Bu, CubeSolver icindeki
- * geometrik permutasyonla bire bir aynidir; animasyon bitince ekrandaki
- * kup, cozcunun urettigi yeni durumla cakisir.
+ * Hamle metnini (orn. "R", "U'", "F2", "M", "E'", "S2") donen
+ * katmana cevirir: pozitif eksen, o eksen etrafinda toplam aci ve
+ * katman koordinati (-1, 0 orta dilim, 1).
+ * Yonler standarttir: M, L yonunde; E, D yonunde; S, F yonunde doner.
+ * Animasyon bitince ekrandaki kup, CubeSolver'in urettigi yeni
+ * durumla cakisir.
  */
-private fun parseMove(move: String): Pair<Face, Float>? {
+private data class ParsedMove(val axis: Vec3, val angle: Float, val layer: Int)
+
+private fun parseMove(move: String): ParsedMove? {
     if (move.isEmpty()) return null
-    val face = when (move[0]) {
-        'U' -> Face.U
-        'D' -> Face.D
-        'L' -> Face.L
-        'R' -> Face.R
-        'F' -> Face.F
-        'B' -> Face.B
+    val quarter = (Math.PI / 2).toFloat()
+    // harf -> (eksen, katman, ceyrek tur acisi pozitif eksen etrafinda)
+    val (axis, layer, base) = when (move[0]) {
+        'R' -> Triple(Vec3(1f, 0f, 0f), 1, -quarter)
+        'L' -> Triple(Vec3(1f, 0f, 0f), -1, quarter)
+        'M' -> Triple(Vec3(1f, 0f, 0f), 0, quarter)
+        'U' -> Triple(Vec3(0f, 1f, 0f), 1, -quarter)
+        'D' -> Triple(Vec3(0f, 1f, 0f), -1, quarter)
+        'E' -> Triple(Vec3(0f, 1f, 0f), 0, quarter)
+        'F' -> Triple(Vec3(0f, 0f, 1f), 1, -quarter)
+        'B' -> Triple(Vec3(0f, 0f, 1f), -1, quarter)
+        'S' -> Triple(Vec3(0f, 0f, 1f), 0, -quarter)
         else -> return null
     }
-    val quarter = (Math.PI / 2).toFloat()
     val angle = when {
-        move.contains("2") -> -2f * quarter
-        move.contains("'") -> quarter
-        else -> -quarter
+        move.contains("2") -> base * 2f
+        move.contains("'") -> -base
+        else -> base
     }
-    return face to angle
+    return ParsedMove(axis, angle, layer)
 }
 
 @Composable
@@ -241,8 +248,8 @@ fun Cube3DView(
 
         // Animasyon varsa donen dilimin ekseni ve o anki acisi
         val parsed = animMove?.let { parseMove(it) }
-        val moveAxis = parsed?.let { faceNormal(it.first) }
-        val moveAngle = (parsed?.second ?: 0f) * animProgress.coerceIn(0f, 1f)
+        val moveAxis = parsed?.axis
+        val moveAngle = (parsed?.angle ?: 0f) * animProgress.coerceIn(0f, 1f)
 
         val squares = mutableListOf<FaceSquare>()
         for (face in Face.values()) {
@@ -260,7 +267,13 @@ fun Cube3DView(
                 )
                 // Kare donen dilimdeyse (merkezi eksen yonunde dis katmandaysa)
                 // koseleri ve normali hamle acisiyla dondur
-                if (moveAxis != null && center.dot(moveAxis) > 0.5f) {
+                val layerCoord = if (moveAxis != null) center.dot(moveAxis) else 0f
+                val inMoveLayer = parsed != null && when (parsed.layer) {
+                    1 -> layerCoord > 0.5f
+                    -1 -> layerCoord < -0.5f
+                    else -> kotlin.math.abs(layerCoord) < 0.5f
+                }
+                if (moveAxis != null && inMoveLayer) {
                     cornerVecs = cornerVecs.map { rotateAroundAxis(it, moveAxis, moveAngle) }
                     normal = rotateAroundAxis(normal, moveAxis, moveAngle)
                 }
@@ -358,14 +371,47 @@ fun Cube3DView(
                                         val p = squareCenter(
                                             startSquare.face, startSquare.index
                                         )
+                                        // Her eksende karenin bulundugu
+                                        // katman adaydir: dis katman yuz
+                                        // hamlesi, orta katman dilim
+                                        // hamlesi (M/E/S) uretir.
+                                        fun layerOf(v: Float): Int = when {
+                                            v > 0.5f -> 1
+                                            v < -0.5f -> -1
+                                            else -> 0
+                                        }
+                                        // harf -> ceyrek turda pozitif
+                                        // eksen etrafinda donus isareti
+                                        val candidates = listOf(
+                                            Triple(
+                                                Vec3(1f, 0f, 0f), layerOf(p.x),
+                                                mapOf(1 to ("R" to -1f),
+                                                    -1 to ("L" to 1f),
+                                                    0 to ("M" to 1f))
+                                            ),
+                                            Triple(
+                                                Vec3(0f, 1f, 0f), layerOf(p.y),
+                                                mapOf(1 to ("U" to -1f),
+                                                    -1 to ("D" to 1f),
+                                                    0 to ("E" to 1f))
+                                            ),
+                                            Triple(
+                                                Vec3(0f, 0f, 1f), layerOf(p.z),
+                                                mapOf(1 to ("F" to -1f),
+                                                    -1 to ("B" to 1f),
+                                                    0 to ("S" to -1f))
+                                            )
+                                        )
                                         var best: String? = null
                                         var bestScore = -1f
-                                        for (mf in Face.values()) {
-                                            val axis = faceNormal(mf)
-                                            if (p.dot(axis) <= 0.5f) continue
+                                        for ((axis, layer, byLayer) in candidates) {
+                                            val (letter, sign) =
+                                                byLayer.getValue(layer)
                                             for (prime in listOf(false, true)) {
-                                                val sign = if (prime) 1f else -1f
-                                                val v = axis.cross(p) * sign
+                                                // Noktanin hizi: omega x p
+                                                val omega = axis *
+                                                    (sign * if (prime) -1f else 1f)
+                                                val v = omega.cross(p)
                                                 val rv = rotate(v)
                                                 val screen = Offset(rv.x, -rv.y)
                                                 val len = screen.getDistance()
@@ -375,7 +421,7 @@ fun Cube3DView(
                                                     (len * total.getDistance())
                                                 if (score > bestScore) {
                                                     bestScore = score
-                                                    best = mf.name +
+                                                    best = letter +
                                                         if (prime) "'" else ""
                                                 }
                                             }

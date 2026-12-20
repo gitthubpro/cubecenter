@@ -3,8 +3,6 @@ package com.cubecenter.app.ui
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -281,12 +279,11 @@ fun SolutionShowScreen(
         Spacer(modifier = Modifier.height(12.dp))
 
         // Kontroller: tek yatay sira, klavye arac cubugu gibi
-        // yan yana; sigmazsa yatay kaydirilir.
+        // yan yana; kaydirma yok, butun dugmeler ekrana sigar
+        // (her dugme esit genislikte, kucuk yazi ve dar ic bosluk).
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             // Mod secimi: Manuel / Otomatik (durum korunarak gecilir)
@@ -296,26 +293,29 @@ fun SolutionShowScreen(
                     containerColor = if (!auto) Color(0xFFFF8F00)
                     else MaterialTheme.colorScheme.primary
                 ),
-                modifier = Modifier.height(44.dp)
-            ) { Text("✋ Manuel", fontSize = 14.sp) }
+                modifier = Modifier.weight(1f).height(44.dp),
+                contentPadding = PaddingValues(horizontal = 1.dp, vertical = 0.dp)
+            ) { Text("✋ Manuel", fontSize = 10.sp, maxLines = 1) }
             Button(
                 onClick = { if (!auto) switchToAuto() },
                 colors = ButtonDefaults.buttonColors(
                     containerColor = if (auto) Color(0xFFFF8F00)
                     else MaterialTheme.colorScheme.primary
                 ),
-                modifier = Modifier.height(44.dp)
-            ) { Text("▶ Otomatik", fontSize = 14.sp) }
+                modifier = Modifier.weight(1f).height(44.dp),
+                contentPadding = PaddingValues(horizontal = 1.dp, vertical = 0.dp)
+            ) { Text("▶ Otomatik", fontSize = 10.sp, maxLines = 1) }
 
             if (auto) {
                 Button(
                     onClick = { playing = !playing },
                     enabled = !finished,
-                    modifier = Modifier.height(44.dp)
+                    modifier = Modifier.weight(1f).height(44.dp),
+                contentPadding = PaddingValues(horizontal = 1.dp, vertical = 0.dp)
                 ) {
                     Text(
                         if (playing) "⏸ Duraklat" else "▶ Oynat",
-                        fontSize = 14.sp
+                        fontSize = 10.sp, maxLines = 1
                     )
                 }
                 Button(
@@ -323,15 +323,17 @@ fun SolutionShowScreen(
                         playing = false; info = null; singleStep += 1
                     },
                     enabled = !finished,
-                    modifier = Modifier.height(44.dp)
-                ) { Text("⏭ Tek adım", fontSize = 14.sp) }
+                    modifier = Modifier.weight(1f).height(44.dp),
+                contentPadding = PaddingValues(horizontal = 1.dp, vertical = 0.dp)
+                ) { Text("⏭ Tek adım", fontSize = 10.sp, maxLines = 1) }
                 Button(
                     onClick = { info = null; restart(false) },
-                    modifier = Modifier.height(44.dp)
-                ) { Text("↺ Baştan", fontSize = 14.sp) }
+                    modifier = Modifier.weight(1f).height(44.dp),
+                contentPadding = PaddingValues(horizontal = 1.dp, vertical = 0.dp)
+                ) { Text("↺ Baştan", fontSize = 10.sp, maxLines = 1) }
                 // Hiz: tek dugme, her basinca siradaki hiza gecer
                 val speeds = listOf(
-                    0.25f to "Ultra yavaş", 0.5f to "Yavaş",
+                    0.25f to "Ultra", 0.5f to "Yavaş",
                     1f to "Normal", 2f to "Hızlı"
                 )
                 Button(
@@ -342,13 +344,14 @@ fun SolutionShowScreen(
                     colors = ButtonDefaults.buttonColors(
                         containerColor = Color(0xFFFF8F00)
                     ),
-                    modifier = Modifier.height(44.dp)
+                    modifier = Modifier.weight(1f).height(44.dp),
+                contentPadding = PaddingValues(horizontal = 1.dp, vertical = 0.dp)
                 ) {
                     Text(
                         "⏩ " + (speeds.firstOrNull {
                             it.first == speed
                         }?.second ?: "Yavaş"),
-                        fontSize = 14.sp
+                        fontSize = 10.sp, maxLines = 1
                     )
                 }
             } else {
@@ -363,8 +366,9 @@ fun SolutionShowScreen(
                         }
                     },
                     enabled = manualHistory.isNotEmpty() && !manualBusy,
-                    modifier = Modifier.height(44.dp)
-                ) { Text("↩ Geri Al", fontSize = 14.sp) }
+                    modifier = Modifier.weight(1f).height(44.dp),
+                contentPadding = PaddingValues(horizontal = 1.dp, vertical = 0.dp)
+                ) { Text("↩ Geri Al", fontSize = 10.sp, maxLines = 1) }
                 Button(
                     onClick = {
                         if (!manualBusy) {
@@ -374,8 +378,9 @@ fun SolutionShowScreen(
                                 "Karıştır'a basıp kendin çözmeyi dene."
                         }
                     },
-                    modifier = Modifier.height(44.dp)
-                ) { Text("↺ Sıfırla", fontSize = 14.sp) }
+                    modifier = Modifier.weight(1f).height(44.dp),
+                contentPadding = PaddingValues(horizontal = 1.dp, vertical = 0.dp)
+                ) { Text("↺ Sıfırla", fontSize = 10.sp, maxLines = 1) }
             }
 
             Button(
@@ -405,8 +410,9 @@ fun SolutionShowScreen(
                     else "Karıştırdım (${scramble.size} hamle). " +
                         "Küp senin, parmağınla çevirerek çözmeyi dene."
                 },
-                modifier = Modifier.height(44.dp)
-            ) { Text("🔀 Karıştır", fontSize = 14.sp) }
+                modifier = Modifier.weight(1f).height(44.dp),
+                contentPadding = PaddingValues(horizontal = 1.dp, vertical = 0.dp)
+            ) { Text("🔀 Karıştır", fontSize = 10.sp, maxLines = 1) }
             Button(
                 onClick = {
                     if (auto) {
@@ -414,8 +420,9 @@ fun SolutionShowScreen(
                         restart(true)
                     } else switchToAuto()
                 },
-                modifier = Modifier.height(44.dp)
-            ) { Text("✓ Çöz", fontSize = 14.sp) }
+                modifier = Modifier.weight(1f).height(44.dp),
+                contentPadding = PaddingValues(horizontal = 1.dp, vertical = 0.dp)
+            ) { Text("✓ Çöz", fontSize = 10.sp, maxLines = 1) }
         }
     }
 
@@ -433,16 +440,22 @@ private fun moveExplanation(move: String, cube: RubikCube): String {
     val faceName = when (move.firstOrNull()) {
         'U' -> "Üst katman"; 'D' -> "Alt katman"
         'L' -> "Sol katman"; 'R' -> "Sağ katman"
-        'F' -> "Ön katman"; else -> "Arka katman"
+        'F' -> "Ön katman"; 'B' -> "Arka katman"
+        'M' -> "Orta dilim (sağ-sol arası)"
+        'E' -> "Orta dilim (üst-alt arası)"
+        else -> "Orta dilim (ön-arka arası)"
     }
+    val isSlice = move.firstOrNull() in listOf('M', 'E', 'S')
     val direction = when {
         move.contains("2") -> "yarım tur (180°) dönüyor"
+        isSlice && move.contains('\'') -> "ters yönde dönüyor"
+        isSlice -> "dönüyor"
         move.contains('\'') -> "saat yönünün tersine ↺ dönüyor"
         else -> "saat yönünde ↻ dönüyor"
     }
     val ring = when (move.firstOrNull()) {
-        'U', 'D' -> "üstteki halka"
-        'F', 'B' -> "sol alttaki halka"
+        'U', 'D', 'E' -> "üstteki halka"
+        'F', 'B', 'S' -> "sol alttaki halka"
         else -> "sağ alttaki halka"
     }
     fun placed(c: RubikCube): Int {
@@ -457,9 +470,11 @@ private fun moveExplanation(move: String, cube: RubikCube): String {
     val after = placed(cube.makeMove(move))
     val delta = after - before
     val deltaTxt = if (delta >= 0) "+$delta" else "$delta"
-    return "$faceName $direction. $ring turuncu yandı: yan yüzlerdeki " +
-        "noktalar halka boyunca bir kümeden diğerine kayıyor, yüzdeki " +
-        "noktalar kendi kümesinde dönüyor. " +
+    return "$faceName $direction. $ring turuncu yandı: " +
+        (if (isSlice) "orta dilimdeki noktalar (merkezler dahil) " +
+            "halka boyunca bir kümeden diğerine kayıyor. "
+        else "yan yüzlerdeki noktalar halka boyunca bir kümeden " +
+            "diğerine kayıyor, yüzdeki noktalar kendi kümesinde dönüyor. ") +
         "Yerinde olan çıkartma: $before/54 → $after/54 ($deltaTxt)." +
         if (delta < 0) " Düşüş geçici olabilir; hedef tek hamlede " +
             "değil, tüm hamleler tamamlanınca düzelir." else ""
@@ -554,9 +569,9 @@ private fun faceletCoord(face: Int, index: Int): Pair<IntArray, IntArray> {
 // Saat yonu hamle, yuzun dis normali etrafinda -90 derecedir.
 private fun moveAxisDir(move: String?): Pair<Int, Int> {
     val base = when (move?.firstOrNull()) {
-        'R' -> 0 to -1; 'L' -> 0 to 1
-        'U' -> 1 to -1; 'D' -> 1 to 1
-        'F' -> 2 to -1; else -> 2 to 1 // B
+        'R' -> 0 to -1; 'L', 'M' -> 0 to 1
+        'U' -> 1 to -1; 'D', 'E' -> 1 to 1
+        'F', 'S' -> 2 to -1; else -> 2 to 1 // B
     }
     return if (move?.contains('\'') == true) base.first to -base.second else base
 }
