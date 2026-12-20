@@ -1,7 +1,6 @@
 package com.cubecenter.app.ui
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,6 +14,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.changedToUpOrCanceled
 import com.cubecenter.app.model.CubeColor
 import com.cubecenter.app.model.Face
 import kotlin.math.cos
@@ -223,7 +223,12 @@ fun Cube3DView(
         )
     }
 
-    fun buildSquares(width: Float, height: Float): List<FaceSquare> {
+    fun buildSquares(
+        width: Float, height: Float,
+        facesParam: Map<Face, Array<CubeColor>> = faces,
+        animMove: String? = animatingMove,
+        animProgress: Float = animationProgress
+    ): List<FaceSquare> {
         val cubeSize = min(width, height) * 0.35f * scale
         val cx = width / 2
         val cy = height / 2
@@ -234,13 +239,13 @@ fun Cube3DView(
         }
 
         // Animasyon varsa donen dilimin ekseni ve o anki acisi
-        val parsed = animatingMove?.let { parseMove(it) }
+        val parsed = animMove?.let { parseMove(it) }
         val moveAxis = parsed?.let { faceNormal(it.first) }
-        val moveAngle = (parsed?.second ?: 0f) * animationProgress.coerceIn(0f, 1f)
+        val moveAngle = (parsed?.second ?: 0f) * animProgress.coerceIn(0f, 1f)
 
         val squares = mutableListOf<FaceSquare>()
         for (face in Face.values()) {
-            val colors = faces[face] ?: continue
+            val colors = facesParam[face] ?: continue
             val (t1, t2) = faceTangents(face)
             val half = 1f / 3f
             for (index in 0 until 9) {
@@ -281,6 +286,9 @@ fun Cube3DView(
     }
 
     val manualMoveState = rememberUpdatedState(onManualMove)
+    val facesState = rememberUpdatedState(faces)
+    val animMoveState = rememberUpdatedState(animatingMove)
+    val clickState = rememberUpdatedState(onSquareClick)
 
     fun rotateViewBy(pan: Offset, width: Int, height: Int) {
         val cubeWidth = min(width, height) * 0.7f * scale
@@ -299,85 +307,101 @@ fun Cube3DView(
     Canvas(
         modifier = modifier
             .fillMaxSize()
-            .pointerInput(focusFace, onManualMove != null) {
+            .pointerInput(onManualMove != null) {
                 if (manualMoveState.value == null) {
+                    // Otomatik/izleme: surukle = gorunum, cimdik = yakinlastir,
+                    // dokun = kare secimi (ana akis)
                     detectTransformGestures { _, pan, zoom, _ ->
                         scale = (scale * zoom).coerceIn(0.5f, 4f)
                         rotateViewBy(pan, size.width, size.height)
                     }
-                }
-            }
-            .pointerInput(faces, animatingMove, onManualMove != null) {
-                if (manualMoveState.value == null) {
-                    detectTapGestures { offset ->
-                        if (animatingMove != null) return@detectTapGestures
-                        val squares = buildSquares(
-                            size.width.toFloat(), size.height.toFloat()
-                        )
-                        for (sq in squares.asReversed()) {
-                            if (pointInQuad(offset, sq.corners)) {
-                                onSquareClick(sq.face, sq.index)
-                                break
-                            }
-                        }
-                    }
                 } else {
-                    // Manuel hareket alani: kareden surukle = katman
-                    // doner, bos alandan surukle = gorunum doner.
-                    var startSquare: FaceSquare? = null
-                    var total = Offset.Zero
-                    var fired = false
-                    detectDragGestures(
-                        onDragStart = { offset ->
-                            total = Offset.Zero
-                            fired = false
+                    // Manuel hareket alani (HTML'deki pointerdown/move/up):
+                    // parmak inince kare mi bos alan mi aninda belli olur;
+                    // kareden surukleyince esik asilinca katman doner,
+                    // bos alandan surukleyince gorunum parmagı takip eder.
+                    awaitPointerEventScope {
+                        while (true) {
+                            val down = awaitPointerEvent().changes
+                                .firstOrNull { it.pressed } ?: continue
+                            down.consume()
                             val squares = buildSquares(
-                                size.width.toFloat(), size.height.toFloat()
+                                size.width.toFloat(), size.height.toFloat(),
+                                facesState.value, animMoveState.value, 0f
                             )
-                            startSquare = squares.asReversed()
-                                .firstOrNull { pointInQuad(offset, it.corners) }
-                                ?.takeIf { it.index != 4 }
-                        },
-                        onDragEnd = { startSquare = null },
-                        onDragCancel = { startSquare = null }
-                    ) { change, dragAmount ->
-                        change.consume()
-                        val sq = startSquare
-                        if (sq == null) {
-                            rotateViewBy(dragAmount, size.width, size.height)
-                        } else if (!fired) {
-                            total += dragAmount
-                            if (total.getDistance() > 40f) {
-                                // Surukleme yonune en uygun hamleyi bul:
-                                // karenin o hamledeki hizini ekrana yansit,
-                                // suruklemeyle en cok ortuseni sec.
-                                val p = squareCenter(sq.face, sq.index)
-                                var best: String? = null
-                                var bestScore = 0.5f
-                                for (mf in Face.values()) {
-                                    val axis = faceNormal(mf)
-                                    if (p.dot(axis) <= 0.5f) continue
-                                    for (prime in listOf(false, true)) {
-                                        val sign = if (prime) 1f else -1f
-                                        val v = axis.cross(p) * sign
-                                        val rv = rotate(v)
-                                        val screen = Offset(rv.x, -rv.y)
-                                        val len = screen.getDistance()
-                                        if (len < 0.01f) continue
-                                        val score = (screen.x * total.x +
-                                            screen.y * total.y) /
-                                            (len * total.getDistance())
-                                        if (score > bestScore) {
-                                            bestScore = score
-                                            best = mf.name +
-                                                if (prime) "'" else ""
+                            val startSquare = squares.asReversed()
+                                .firstOrNull {
+                                    pointInQuad(down.position, it.corners)
+                                }?.takeIf { it.index != 4 }
+                            var total = Offset.Zero
+                            var fired = false
+                            var lastPos = down.position
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes
+                                    .firstOrNull { it.id == down.id } ?: break
+                                if (change.changedToUpOrCanceled()) {
+                                    change.consume()
+                                    break
+                                }
+                                val delta = change.position - lastPos
+                                lastPos = change.position
+                                change.consume()
+                                if (startSquare == null) {
+                                    rotateViewBy(delta, size.width, size.height)
+                                } else if (!fired) {
+                                    total += delta
+                                    if (total.getDistance() > 24f) {
+                                        // HTML turnFromDrag: surukleme
+                                        // yonune en uygun katman hamlesi
+                                        val p = squareCenter(
+                                            startSquare.face, startSquare.index
+                                        )
+                                        var best: String? = null
+                                        var bestScore = 0.35f
+                                        for (mf in Face.values()) {
+                                            val axis = faceNormal(mf)
+                                            if (p.dot(axis) <= 0.5f) continue
+                                            for (prime in listOf(false, true)) {
+                                                val sign = if (prime) 1f else -1f
+                                                val v = axis.cross(p) * sign
+                                                val rv = rotate(v)
+                                                val screen = Offset(rv.x, -rv.y)
+                                                val len = screen.getDistance()
+                                                if (len < 0.01f) continue
+                                                val score = (screen.x * total.x +
+                                                    screen.y * total.y) /
+                                                    (len * total.getDistance())
+                                                if (score > bestScore) {
+                                                    bestScore = score
+                                                    best = mf.name +
+                                                        if (prime) "'" else ""
+                                                }
+                                            }
+                                        }
+                                        if (best != null) {
+                                            fired = true
+                                            manualMoveState.value?.invoke(best)
                                         }
                                     }
                                 }
-                                if (best != null) {
-                                    fired = true
-                                    manualMoveState.value?.invoke(best)
-                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .pointerInput(onManualMove != null) {
+                if (manualMoveState.value == null) {
+                    detectTapGestures { offset ->
+                        if (animMoveState.value != null) return@detectTapGestures
+                        val squares = buildSquares(
+                            size.width.toFloat(), size.height.toFloat(),
+                            facesState.value, null, 0f
+                        )
+                        for (sq in squares.asReversed()) {
+                            if (pointInQuad(offset, sq.corners)) {
+                                clickState.value(sq.face, sq.index)
+                                break
                             }
                         }
                     }
