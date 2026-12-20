@@ -14,7 +14,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.changedToUpOrCanceled
 import com.cubecenter.app.model.CubeColor
 import com.cubecenter.app.model.Face
 import kotlin.math.cos
@@ -340,7 +339,7 @@ fun Cube3DView(
                                 val event = awaitPointerEvent()
                                 val change = event.changes
                                     .firstOrNull { it.id == down.id } ?: break
-                                if (change.changedToUpOrCanceled()) {
+                                if (!change.pressed) {
                                     change.consume()
                                     break
                                 }
