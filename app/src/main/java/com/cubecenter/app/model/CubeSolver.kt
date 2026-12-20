@@ -217,6 +217,22 @@ object CubeSolver {
         return current
     }
 
+    /**
+     * Hamlenin etiket permutasyonu: sonuc[hedef] = kaynak.
+     * Etiket sirasi yuz sirasiyla (U, R, F, D, L, B) her yuzde 9 kare.
+     * Animasyonda her parcanin nereden nereye gittigini izlemek icin.
+     */
+    fun movePermutation(move: String): IntArray {
+        val face = faceLetters.indexOf(move[0])
+        if (face < 0) return IntArray(54) { it }
+        val power = when {
+            move.contains("2") -> 2
+            move.contains("'") -> 3
+            else -> 1
+        }
+        return applyMoveToFacelets(IntArray(54) { it }, face * 3 + power - 1)
+    }
+
     /** "R", "U'", "F2" gibi bir hamleyi kupa uygular. */
     fun applyMove(cube: RubikCube, move: String): RubikCube {
         val face = faceLetters.indexOf(move[0])

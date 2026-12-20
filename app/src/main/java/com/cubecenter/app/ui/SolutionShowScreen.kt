@@ -17,6 +17,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cubecenter.app.model.CubeColor
+import com.cubecenter.app.model.CubeSolver
 import com.cubecenter.app.model.Face
 import com.cubecenter.app.model.RubikCube
 import com.cubecenter.app.ui.theme.DarkBackground
@@ -41,7 +42,8 @@ fun SolutionShowScreen(
 ) {
     var step by remember { mutableStateOf(0) }
     var playing by remember { mutableStateOf(true) }
-    var speed by remember { mutableStateOf(1f) } // 0.5 / 1 / 2
+    var speed by remember { mutableStateOf(0.5f) } // varsayilan yavas: 0.5 / 1 / 2
+    var singleStep by remember { mutableStateOf(0) }
     val progress = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
 
@@ -54,14 +56,17 @@ fun SolutionShowScreen(
     val currentMove = moves.getOrNull(step)
     val finished = step >= moves.size
 
-    LaunchedEffect(playing, step, speed) {
-        if (!playing || finished) return@LaunchedEffect
+    // Her hamle tek tek, yavas ve yumusak oynar; aralarinda kisa bekleme olur.
+    LaunchedEffect(playing, step, speed, singleStep) {
+        if (finished || (!playing && singleStep == 0)) return@LaunchedEffect
         val move = moves[step]
-        val base = if (move.contains("2")) 1350 else 900
+        val base = if (move.contains("2")) 2400 else 1700
         progress.snapTo(0f)
         progress.animateTo(1f, tween((base / speed).toInt()))
-        delay((250 / speed).toLong())
-        if (playing) step += 1
+        delay((650 / speed).toLong()) // hamleler arasi bekleme, goz takip edebilsin
+        step += 1
+        progress.snapTo(0f)
+        if (singleStep > 0) singleStep = 0
     }
 
     Column(
@@ -151,6 +156,11 @@ fun SolutionShowScreen(
                 enabled = !finished
             ) { Text(if (playing) "⏸ Duraklat" else "▶ Oynat") }
             Spacer(modifier = Modifier.width(12.dp))
+            Button(
+                onClick = { playing = false; singleStep += 1 },
+                enabled = !finished
+            ) { Text("⏭ Tek adım") }
+            Spacer(modifier = Modifier.width(12.dp))
             Text(
                 "$step / ${moves.size}",
                 color = Color.White, fontSize = 16.sp,
@@ -192,28 +202,33 @@ private fun RingsView(
     progress: Float,
     finished: Boolean
 ) {
+    // Halka sirasi (distan ice): cozulmus halde her halka tek renk gorunur.
     val faces = listOf(Face.U, Face.F, Face.R, Face.B, Face.L, Face.D)
+    // Permutasyon etiket sirasi (CubeSolver): U, R, F, D, L, B
+    val permFaces = listOf(Face.U, Face.R, Face.F, Face.D, Face.L, Face.B)
+    val outerIndices = listOf(0, 1, 2, 5, 8, 7, 6, 3)
+
     Canvas(modifier = Modifier.fillMaxSize().padding(12.dp)) {
         val center = Offset(size.width / 2f, size.height / 2f)
         val maxRadius = minOf(size.width, size.height) / 2f - 14f
         val ringGap = maxRadius / faces.size
 
-        // Hamle yonu: ' ters, 2 yarim tur
-        val direction = when {
-            move == null -> 0f
-            move.endsWith("'") -> -1f
-            else -> 1f
-        }
-        val turnDegrees = when {
-            move == null -> 0f
-            move.contains("2") -> 180f
-            else -> 90f
+        // Bir karenin (yuz + indeks) halka uzerindeki kutupsal konumu:
+        // (yaricap, aci derece). Merkez kare halkanin ic tarafinda kucuk isaret.
+        fun slotPolar(face: Face, index: Int): Pair<Float, Float> {
+            val ringIndex = faces.indexOf(face)
+            val radius = maxRadius - ringIndex * ringGap
+            return if (index == 4) {
+                (radius - ringGap * 0.55f) to -90f
+            } else {
+                radius to (-90f + outerIndices.indexOf(index) * 45f)
+            }
         }
 
+        // Halkalarin kendisi
         faces.forEachIndexed { ringIndex, face ->
             val radius = maxRadius - ringIndex * ringGap
             val isActive = face == activeFace && !finished
-            // Halka cizgisi: aktifse turuncu ve kalin
             drawCircle(
                 color = when {
                     finished -> Color(0xFF81C784)
@@ -224,39 +239,51 @@ private fun RingsView(
                 center = center,
                 style = Stroke(width = if (isActive) 7f else 3f)
             )
-            val stickers = cube.faces[face] ?: Array(9) { CubeColor.GRAY }
-            // 8 dis kare halka uzerinde; aktif halkada noktalar doner
-            val outerIndices = listOf(0, 1, 2, 5, 8, 7, 6, 3)
-            val rotation = if (isActive) direction * turnDegrees * progress else 0f
-            outerIndices.forEachIndexed { position, stickerIndex ->
-                val angleDeg = -90f + position * 45f + rotation
-                val angleRad = Math.toRadians(angleDeg.toDouble())
-                val dotCenter = Offset(
-                    center.x + (radius * cos(angleRad)).toFloat(),
-                    center.y + (radius * sin(angleRad)).toFloat()
-                )
-                val dotRadius = ringGap * 0.34f
-                drawCircle(
-                    color = Color.Black,
-                    radius = dotRadius + 2f,
-                    center = dotCenter
-                )
-                drawCircle(
-                    color = stickers[stickerIndex].toComposeColor(),
-                    radius = dotRadius,
-                    center = dotCenter
-                )
+        }
+
+        // Yumusak basla-bitir (ease in-out)
+        val t = progress.coerceIn(0f, 1f)
+        val eased = t * t * (3f - 2f * t)
+
+        // Her parca, hamleden onceki yerinden sonraki yerine kayarak gider.
+        // Boylece komsu halkaya gecen renkler de izlenebilir, isinlanma olmaz.
+        val perm = if (move != null && !finished) CubeSolver.movePermutation(move)
+            else IntArray(54) { it }
+        for (dest in 0 until 54) {
+            val src = perm[dest]
+            val srcFace = permFaces[src / 9]
+            val srcIndex = src % 9
+            val destFace = permFaces[dest / 9]
+            val destIndex = dest % 9
+            val color = (cube.faces[srcFace] ?: Array(9) { CubeColor.GRAY })[srcIndex]
+
+            val (r1, a1) = slotPolar(srcFace, srcIndex)
+            val (r2, a2) = slotPolar(destFace, destIndex)
+            // Aci farkini en kisa yoldan al
+            var angleDiff = (a2 - a1) % 360f
+            if (angleDiff > 180f) angleDiff -= 360f
+            if (angleDiff < -180f) angleDiff += 360f
+            val radius = r1 + (r2 - r1) * eased
+            val angleRad = Math.toRadians((a1 + angleDiff * eased).toDouble())
+            val dotCenter = Offset(
+                center.x + (radius * cos(angleRad)).toFloat(),
+                center.y + (radius * sin(angleRad)).toFloat()
+            )
+            val moving = src != dest && eased > 0f && eased < 1f
+            val dotRadius = when {
+                destIndex == 4 -> ringGap * 0.16f
+                moving -> ringGap * 0.38f
+                else -> ringGap * 0.34f
             }
-            // Merkez karesi: halkanin ust noktasinin icinde kucuk isaret
-            val centerAngle = Math.toRadians(-90.0)
-            val markerCenter = Offset(
-                center.x + ((radius - ringGap * 0.55f) * cos(centerAngle)).toFloat(),
-                center.y + ((radius - ringGap * 0.55f) * sin(centerAngle)).toFloat()
+            drawCircle(
+                color = if (moving) Color.White else Color.Black,
+                radius = dotRadius + 2f,
+                center = dotCenter
             )
             drawCircle(
-                color = stickers[4].toComposeColor(),
-                radius = ringGap * 0.16f,
-                center = markerCenter
+                color = color.toComposeColor(),
+                radius = dotRadius,
+                center = dotCenter
             )
         }
     }
