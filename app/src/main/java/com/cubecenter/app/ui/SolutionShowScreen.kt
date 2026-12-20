@@ -221,7 +221,7 @@ fun SolutionShowScreen(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1.2f)
+                .weight(0.9f)
                 .background(Color(0xFF263238), RoundedCornerShape(16.dp)),
             contentAlignment = Alignment.Center
         ) {
@@ -241,7 +241,7 @@ fun SolutionShowScreen(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f)
+                .weight(1.3f)
                 .background(DarkSurface, RoundedCornerShape(16.dp)),
             contentAlignment = Alignment.Center
         ) {
@@ -255,161 +255,136 @@ fun SolutionShowScreen(
                 else manualProgress.value,
                 focusFace = null,
                 onManualMove = if (auto) null
-                else ({ move: String -> doManualMove(move) })
+                else ({ move: String -> doManualMove(move) }),
+                sizeFactor = 1.05f
             )
         }
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // Kontroller: tek sutun, sade ve duzenli
+        // Kontroller: tek sutun, her dugme tam genislik, alt alta
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             // Mod secimi: Manuel / Otomatik (durum korunarak gecilir)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Button(
-                    onClick = { if (auto) switchToManual() },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (!auto) Color(0xFFFF8F00)
-                        else MaterialTheme.colorScheme.primary
-                    ),
-                    modifier = Modifier.weight(1f).height(48.dp)
-                ) { Text("✋ Manuel", fontSize = 16.sp) }
-                Button(
-                    onClick = { if (!auto) switchToAuto() },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (auto) Color(0xFFFF8F00)
-                        else MaterialTheme.colorScheme.primary
-                    ),
-                    modifier = Modifier.weight(1f).height(48.dp)
-                ) { Text("▶ Otomatik", fontSize = 16.sp) }
-            }
+            Button(
+                onClick = { if (auto) switchToManual() },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (!auto) Color(0xFFFF8F00)
+                    else MaterialTheme.colorScheme.primary
+                ),
+                modifier = Modifier.fillMaxWidth().height(46.dp)
+            ) { Text("✋ Manuel", fontSize = 16.sp) }
+            Button(
+                onClick = { if (!auto) switchToAuto() },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (auto) Color(0xFFFF8F00)
+                    else MaterialTheme.colorScheme.primary
+                ),
+                modifier = Modifier.fillMaxWidth().height(46.dp)
+            ) { Text("▶ Otomatik", fontSize = 16.sp) }
 
             if (auto) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                Button(
+                    onClick = { playing = !playing },
+                    enabled = !finished,
+                    modifier = Modifier.fillMaxWidth().height(46.dp)
                 ) {
-                    Button(
-                        onClick = { playing = !playing },
-                        enabled = !finished,
-                        modifier = Modifier.weight(1f).height(48.dp)
-                    ) {
-                        Text(
-                            if (playing) "⏸ Duraklat" else "▶ Oynat",
-                            fontSize = 15.sp
-                        )
-                    }
-                    Button(
-                        onClick = {
-                            playing = false; info = null; singleStep += 1
-                        },
-                        enabled = !finished,
-                        modifier = Modifier.weight(1f).height(48.dp)
-                    ) { Text("⏭ Tek adım", fontSize = 15.sp) }
-                    Button(
-                        onClick = { info = null; restart(false) },
-                        modifier = Modifier.weight(1f).height(48.dp)
-                    ) { Text("↺ Baştan", fontSize = 15.sp) }
+                    Text(
+                        if (playing) "⏸ Duraklat" else "▶ Oynat",
+                        fontSize = 15.sp
+                    )
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                Button(
+                    onClick = {
+                        playing = false; info = null; singleStep += 1
+                    },
+                    enabled = !finished,
+                    modifier = Modifier.fillMaxWidth().height(46.dp)
+                ) { Text("⏭ Tek adım", fontSize = 15.sp) }
+                Button(
+                    onClick = { info = null; restart(false) },
+                    modifier = Modifier.fillMaxWidth().height(46.dp)
+                ) { Text("↺ Baştan", fontSize = 15.sp) }
+                // Hiz: tek dugme, her basinca siradaki hiza gecer
+                val speeds = listOf(
+                    0.25f to "Ultra yavaş", 0.5f to "Yavaş",
+                    1f to "Normal", 2f to "Hızlı"
+                )
+                Button(
+                    onClick = {
+                        val i = speeds.indexOfFirst { it.first == speed }
+                        speed = speeds[(i + 1) % speeds.size].first
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFFFF8F00)
+                    ),
+                    modifier = Modifier.fillMaxWidth().height(46.dp)
                 ) {
-                    listOf(
-                        0.25f to "Ultra yavaş", 0.5f to "Yavaş",
-                        1f to "Normal", 2f to "Hızlı"
-                    ).forEach { (value, label) ->
-                        Button(
-                            onClick = { speed = value },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (speed == value)
-                                    Color(0xFFFF8F00)
-                                else MaterialTheme.colorScheme.primary
-                            ),
-                            modifier = Modifier.weight(1f).height(44.dp),
-                            contentPadding = PaddingValues(horizontal = 2.dp)
-                        ) { Text(label, fontSize = 13.sp) }
-                    }
+                    Text(
+                        "Hız: " + (speeds.firstOrNull {
+                            it.first == speed
+                        }?.second ?: "Yavaş") + " (değiştirmek için bas)",
+                        fontSize = 15.sp
+                    )
                 }
             } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Button(
-                        onClick = {
-                            val last = manualHistory.lastOrNull()
-                            if (last != null && !manualBusy) {
-                                manualHistory = manualHistory.dropLast(1)
-                                doManualMove(
-                                    inverseMove(last), record = false
-                                )
-                            }
-                        },
-                        enabled = manualHistory.isNotEmpty() && !manualBusy,
-                        modifier = Modifier.weight(1f).height(48.dp)
-                    ) { Text("↩ Geri Al", fontSize = 15.sp) }
-                    Button(
-                        onClick = {
-                            if (!manualBusy) {
-                                manualCube = RubikCube()
-                                manualHistory = emptyList()
-                                info = "Sıfırladım, küp çözülü durumda. " +
-                                    "Karıştır'a basıp kendin çözmeyi dene."
-                            }
-                        },
-                        modifier = Modifier.weight(1f).height(48.dp)
-                    ) { Text("↺ Sıfırla", fontSize = 15.sp) }
-                }
-                Text(
-                    "Küpte kareden sürükle: katman döner. " +
-                        "Boş alandan sürükle: görünüm döner.",
-                    color = Color(0xFFB0BEC5), fontSize = 13.sp,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Button(
+                    onClick = {
+                        val last = manualHistory.lastOrNull()
+                        if (last != null && !manualBusy) {
+                            manualHistory = manualHistory.dropLast(1)
+                            doManualMove(
+                                inverseMove(last), record = false
+                            )
+                        }
+                    },
+                    enabled = manualHistory.isNotEmpty() && !manualBusy,
+                    modifier = Modifier.fillMaxWidth().height(46.dp)
+                ) { Text("↩ Geri Al", fontSize = 15.sp) }
+                Button(
+                    onClick = {
+                        if (!manualBusy) {
+                            manualCube = RubikCube()
+                            manualHistory = emptyList()
+                            info = "Sıfırladım, küp çözülü durumda. " +
+                                "Karıştır'a basıp kendin çözmeyi dene."
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().height(46.dp)
+                ) { Text("↺ Sıfırla", fontSize = 15.sp) }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Button(
-                    onClick = {
-                        val scramble = RubikCube.generateScramble()
-                        var scrambled = RubikCube()
-                        for (m in scramble) scrambled = scrambled.makeMove(m)
-                        cubeStart = scrambled
-                        manualCube = scrambled
-                        manualHistory = emptyList()
-                        moveList = CubeSolver.solve(scrambled)
-                            ?: scramble.reversed().map { inverseMove(it) }
-                        step = 0
-                        playing = false
-                        info = if (auto)
-                            "Karıştırdım (${scramble.size} hamle). " +
-                                "Çöz'e basarsan her hamleyi anlatırım."
-                        else "Karıştırdım (${scramble.size} hamle). " +
-                            "Küp senin, parmağınla çevirerek çözmeyi dene."
-                    },
-                    modifier = Modifier.weight(1f).height(48.dp)
-                ) { Text("🔀 Karıştır", fontSize = 15.sp) }
-                Button(
-                    onClick = {
-                        if (auto) {
-                            info = null
-                            restart(true)
-                        } else switchToAuto()
-                    },
-                    modifier = Modifier.weight(1f).height(48.dp)
-                ) { Text("✓ Çöz", fontSize = 15.sp) }
-            }
+            Button(
+                onClick = {
+                    val scramble = RubikCube.generateScramble()
+                    var scrambled = RubikCube()
+                    for (m in scramble) scrambled = scrambled.makeMove(m)
+                    cubeStart = scrambled
+                    manualCube = scrambled
+                    manualHistory = emptyList()
+                    moveList = CubeSolver.solve(scrambled)
+                        ?: scramble.reversed().map { inverseMove(it) }
+                    step = 0
+                    playing = false
+                    info = if (auto)
+                        "Karıştırdım (${scramble.size} hamle). " +
+                            "Çöz'e basarsan her hamleyi anlatırım."
+                    else "Karıştırdım (${scramble.size} hamle). " +
+                        "Küp senin, parmağınla çevirerek çözmeyi dene."
+                },
+                modifier = Modifier.fillMaxWidth().height(46.dp)
+            ) { Text("🔀 Karıştır", fontSize = 15.sp) }
+            Button(
+                onClick = {
+                    if (auto) {
+                        info = null
+                        restart(true)
+                    } else switchToAuto()
+                },
+                modifier = Modifier.fillMaxWidth().height(46.dp)
+            ) { Text("✓ Çöz", fontSize = 15.sp) }
         }
     }
 

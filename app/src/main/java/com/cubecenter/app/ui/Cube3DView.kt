@@ -170,7 +170,9 @@ fun Cube3DView(
     focusFace: Face? = null,
     // Manuel mod: kareden surukleyince katman hamlesi uretilir,
     // bos alandan surukleyince gorunum doner.
-    onManualMove: ((String) -> Unit)? = null
+    onManualMove: ((String) -> Unit)? = null,
+    // Kup boyutu katsayisi: 3D/2D ekraninda alanini doldursun diye buyuk verilir
+    sizeFactor: Float = 0.35f
 ) {
     // Trackball yonelimi (kuaterniyon): kup alt uste gelse bile
     // parmak hangi yone giderse kup o yone doner, ters donme olmaz.
@@ -228,7 +230,7 @@ fun Cube3DView(
         animMove: String? = animatingMove,
         animProgress: Float = animationProgress
     ): List<FaceSquare> {
-        val cubeSize = min(width, height) * 0.35f * scale
+        val cubeSize = min(width, height) * sizeFactor * scale
         val cx = width / 2
         val cy = height / 2
 
