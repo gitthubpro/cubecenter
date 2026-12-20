@@ -25,7 +25,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.cubecenter.app.model.CubeColor
+import com.cubecenter.app.model.CubeSolver
 import com.cubecenter.app.model.CubeViewModel
+import com.cubecenter.app.model.RubikCube
 import com.cubecenter.app.model.Face
 import com.cubecenter.app.ui.theme.*
 import kotlinx.coroutines.launch
@@ -107,6 +109,9 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
     val coroutineScope = rememberCoroutineScope()
     var autoPlay by remember { mutableStateOf(false) }
     var showHelp by remember { mutableStateOf(false) }
+    // Cozum Soleni ekrani verisi (baslangic kupu + hamleler)
+    var showData by remember { mutableStateOf<Pair<RubikCube, List<String>>?>(null) }
+    var showLoading by remember { mutableStateOf(false) }
     val isAnimating = animatingMove != null
 
     fun animateStep(move: String, after: () -> Unit) {
@@ -151,6 +156,15 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
     val isLandscape =
         LocalConfiguration.current.orientation ==
             android.content.res.Configuration.ORIENTATION_LANDSCAPE
+
+    if (showData != null) {
+        SolutionShowScreen(
+            startCube = showData!!.first,
+            moves = showData!!.second,
+            onBack = { showData = null }
+        )
+        return
+    }
 
     Column(
         modifier = Modifier
@@ -396,6 +410,49 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
             Button(onClick = { viewModel.resetCube() }, enabled = !isAnimating) {
                 Text("Sıfırla")
             }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Button(
+            onClick = {
+                when {
+                    solution.isNotEmpty() -> {
+                        // Cozum baslangicini geri hesapla
+                        var start = cubeState
+                        for (i in solutionStep - 1 downTo 0) {
+                            start = start.makeMove(inverseMove(solution[i]))
+                        }
+                        showData = start to solution
+                    }
+                    !cubeState.isSolved() &&
+                        cubeState.faces.values.none { stickers ->
+                            stickers.any { it == CubeColor.GRAY }
+                        } && CubeSolver.validate(cubeState) == null -> {
+                        // Girilmis kupun cozumunu oynat
+                        showLoading = true
+                        val entered = cubeState
+                        coroutineScope.launch {
+                            val result = kotlinx.coroutines.withContext(
+                                kotlinx.coroutines.Dispatchers.Default
+                            ) { CubeSolver.solve(entered) }
+                            showLoading = false
+                            if (result != null) showData = entered to result
+                        }
+                    }
+                    else -> {
+                        // Ornek karisik kup: cozum, karistirmanin tersi
+                        val scramble = RubikCube.generateScramble()
+                        var sample = RubikCube()
+                        for (m in scramble) sample = sample.makeMove(m)
+                        val solutionMoves = scramble.reversed().map { inverseMove(it) }
+                        showData = sample to solutionMoves
+                    }
+                }
+            },
+            enabled = !isAnimating && !showLoading
+        ) {
+            Text(if (showLoading) "🎪 Hazırlanıyor..." else "🎪 Çözüm Şöleni")
         }
 
         Spacer(modifier = Modifier.height(16.dp))
