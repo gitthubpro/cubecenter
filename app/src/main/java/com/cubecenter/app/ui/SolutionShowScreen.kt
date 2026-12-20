@@ -28,6 +28,7 @@ import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * Cozum Soleni: videodaki tasarim.
@@ -191,16 +192,60 @@ fun SolutionShowScreen(
     }
 }
 
-// Daire gruplari: 0 = ust, 1 = sol alt, 2 = sag alt.
-// Her daire bir eksenin hamlelerinde doner ve o eksene komsu dort
-// yuzun kumeleri dairenin ustundedir:
-//   ust daire (U/D ekseni): L, B, R, F kumeleri
-//   sol daire (R/L ekseni): L, U, F, D kumeleri
-//   sag daire (F/B ekseni): B, U, R, D kumeleri
+// Daire gruplari: 0 = ust (U/D ekseni), 1 = sol alt (R/L ekseni),
+// 2 = sag alt (F/B ekseni). Her grup 3 ic ice ince halkadan olusur.
+//
+// KESIN KURAL: Her noktanin konumu kutupsaldir. Bir yuzun kumesi, o
+// yuzun iki dairesinin kesisiminde durur; kumenin 9 noktasi, iki
+// dairenin 3'er halkasinin kesisim noktalaridir. Yani her nokta
+// tanim geregi iki halkanin da tam ustundedir.
+// Hamlede etkilenen nokta, aktif dairenin merkezi etrafinda SABIT
+// yaricapla (kendi halkasinin yaricapi) sadece aci degistirerek
+// doner; boylece nokta halkasinin cizgisini takip eder, halka
+// disina savrulmaz. Dogrusal interpolasyon (lerp) yoktur.
+// Halka indisleri, hamle permutasyonu halka indislerini koruyacak
+// sekilde secilmistir; nokta hamle sonunda yeni kumesindeki yerine
+// tam oturur.
 private fun groupOf(move: String?): Int = when (move?.firstOrNull()) {
     'U', 'D' -> 0
     'R', 'L' -> 1
     else -> 2 // F, B
+}
+
+// Yuz sirasi (permFaces): U, R, F, D, L, B.
+// Her yuzun kumesini olusturan iki daire:
+private val faceCircles = arrayOf(
+    intArrayOf(1, 2), // U: sol + sag
+    intArrayOf(0, 2), // R: ust + sag
+    intArrayOf(0, 1), // F: ust + sol
+    intArrayOf(1, 2), // D: sol + sag
+    intArrayOf(0, 2), // L: ust + sag
+    intArrayOf(0, 1)  // B: ust + sol
+)
+
+// Her karenin iki halka indisi (0,1,2). Secim, her hamlede yana
+// gecen noktalarin halka indisini koruyacak sekilde dogrulanmistir.
+private fun ringIndices(face: Int, index: Int): Pair<Int, Int> {
+    val row = index / 3
+    val col = index % 3
+    return when (face) {
+        0 -> row to col            // U
+        1 -> col to row            // R
+        2 -> col to row            // F
+        3 -> row to (2 - col)      // D
+        4 -> col to (2 - row)      // L
+        else -> col to (2 - row)   // B
+    }
+}
+
+// Hamlede noktalarin daire etrafinda donus yonu (ekran acisi,
+// saat yonu pozitif). Ters hamlede yon degisir.
+private fun moveDirection(move: String?): Float {
+    val base = when (move?.firstOrNull()) {
+        'U', 'R', 'B' -> 1f
+        else -> -1f // D, L, F
+    }
+    return if (move?.contains('\'') == true) -base else base
 }
 
 @Composable
@@ -209,119 +254,119 @@ private fun CirclesView(
     move: String?,
     progress: Float
 ) {
-    // Permutasyon etiket sirasi (CubeSolver): U, R, F, D, L, B
     val permFaces = listOf(Face.U, Face.R, Face.F, Face.D, Face.L, Face.B)
 
     Canvas(modifier = Modifier.fillMaxSize().padding(8.dp)) {
         val w = size.width
         val h = size.height
-        val unit = minOf(w, h)
+        // Koordinatlar birim uzayda: daire merkezleri eskenar ucgende,
+        // yaricap 0.30, halka araligi 0.016.
+        val scale = minOf(w / 1.02f, h / 1.06f)
         val cx = w / 2f
-        val cy = h / 2f
-        // Uc daire grubunun merkezleri (eskenar ucgen, yonca duzeni)
+        val cy = h / 2f + scale * 0.055f
+        fun pt(x: Float, y: Float) = Offset(cx + x * scale, cy + y * scale)
+
+        val a = 0.22f
+        val radius = 0.30f
+        val ringGap = 0.016f
         val centers = listOf(
-            Offset(cx, cy - unit * 0.190f),            // ust
-            Offset(cx - unit * 0.165f, cy + unit * 0.095f), // sol alt
-            Offset(cx + unit * 0.165f, cy + unit * 0.095f)  // sag alt
+            pt(0f, -a),                    // ust
+            pt(-a * 0.866f, a / 2f),       // sol alt
+            pt(a * 0.866f, a / 2f)         // sag alt
         )
-        val radius = unit * 0.290f
-        val ringGap = unit * 0.026f
-        val dotSpacing = ringGap // izgara satirlari halkalarla hizali
         val activeGroup = if (move == null) -1 else groupOf(move)
 
-        // Iki dairenin kesisim noktalari: [dis, ic]
-        fun intersections(a: Offset, b: Offset): Pair<Offset, Offset> {
-            val mx = (a.x + b.x) / 2f
-            val my = (a.y + b.y) / 2f
-            val dx = b.x - a.x
-            val dy = b.y - a.y
+        // Iki dairenin kesisim noktalari (ekran koordinati)
+        fun intersections(c1: Offset, r1: Float, c2: Offset, r2: Float): List<Offset> {
+            val dx = c2.x - c1.x
+            val dy = c2.y - c1.y
             val d = hypot(dx, dy)
-            val hh = kotlin.math.sqrt(
-                maxOf(0f, radius * radius - (d / 2f) * (d / 2f))
+            val aa = (r1 * r1 - r2 * r2 + d * d) / (2f * d)
+            val hh = sqrt(maxOf(0f, r1 * r1 - aa * aa))
+            val xm = c1.x + aa * dx / d
+            val ym = c1.y + aa * dy / d
+            return listOf(
+                Offset(xm - hh * dy / d, ym + hh * dx / d),
+                Offset(xm + hh * dy / d, ym - hh * dx / d)
             )
-            val px = -dy / d * hh
-            val py = dx / d * hh
-            val p1 = Offset(mx + px, my + py)
-            val p2 = Offset(mx - px, my - py)
-            // Dis nokta: ucgen merkezinden uzak olan
-            val d1 = hypot(p1.x - cx, p1.y - cy)
-            val d2 = hypot(p2.x - cx, p2.y - cy)
-            return if (d1 > d2) p1 to p2 else p2 to p1
         }
 
-        // Kume merkezleri tam kesisim noktalarinda (videodaki gibi):
-        // L sol ust dis, B sag ust dis, F ic sol, R ic sag,
-        // U merkez ust ic, D alt dis.
-        val tl = intersections(centers[0], centers[1])
-        val tr = intersections(centers[0], centers[2])
-        val lr = intersections(centers[1], centers[2])
-        val clusterCenter = mapOf(
-            Face.L to tl.first,
-            Face.B to tr.first,
-            Face.F to tr.second,
-            Face.R to tl.second,
-            Face.U to lr.second,
-            Face.D to lr.first
-        )
+        val rPx = radius * scale
+        val gapPx = ringGap * scale
 
-        // Daire gruplari: her biri 3 ic ice ince halka.
-        // Aktif grubun dis halkasi turuncu ve kalin yanar.
+        // Kume merkezleri: daire kesisimlerinin dogru tarafi.
+        // R sag ust dis, B sol ust dis, F merkez sag, L merkez sol,
+        // D merkez ust, U alt (videodaki yerlesim).
+        fun nominal(face: Int): Offset {
+            val (c1, c2) = faceCircles[face]
+            val pts = intersections(centers[c1], rPx, centers[c2], rPx)
+            return when (face) {
+                1 -> pts.maxByOrNull { it.x }!!          // R
+                5 -> pts.maxByOrNull { kotlin.math.abs(it.x) }!! // B
+                0 -> pts.maxByOrNull { it.y }!!          // U (alt)
+                3 -> pts.minByOrNull { it.y }!!          // D (merkez ust)
+                else -> pts.minByOrNull { kotlin.math.abs(it.x) }!! // F, L (ic)
+            }
+        }
+        val nominals = Array(6) { nominal(it) }
+
+        // Bir karenin noktasi: iki halkasinin kesisimi.
+        // Nokta tanim geregi iki halkanin da ustundedir.
+        fun slotPos(face: Int, index: Int): Offset {
+            val (c1, c2) = faceCircles[face]
+            val (i, j) = ringIndices(face, index)
+            val pts = intersections(
+                centers[c1], rPx - i * gapPx,
+                centers[c2], rPx - j * gapPx
+            )
+            val n = nominals[face]
+            return pts.minByOrNull { hypot(it.x - n.x, it.y - n.y) }!!
+        }
+        val slots = Array(54) { slotPos(it / 9, it % 9) }
+        // Kume merkezleri (donen yuzun noktalari bunun etrafinda doner)
+        val centroids = Array(6) { face ->
+            var sx = 0f; var sy = 0f
+            for (i in 0 until 9) { sx += slots[face * 9 + i].x; sy += slots[face * 9 + i].y }
+            Offset(sx / 9f, sy / 9f)
+        }
+
+        // Daire gruplari: aktif grubun halkalari turuncu yanar.
         centers.forEachIndexed { group, center ->
             for (ring in 0..2) {
-                val isActiveOuter = group == activeGroup && ring == 0
+                val isActive = group == activeGroup
                 drawCircle(
-                    color = if (isActiveOuter) Color(0xFFFF9800)
-                    else Color(0xFFB0BEC5),
-                    radius = radius - ring * ringGap,
+                    color = if (isActive) Color(0xFFFF9800) else Color(0xFFB0BEC5),
+                    radius = rPx - ring * gapPx,
                     center = center,
-                    style = Stroke(width = if (isActiveOuter) 5f else 2f)
+                    style = Stroke(width = if (isActive && ring == 0) 5f else 2f)
                 )
             }
         }
 
-        // Bir karenin (yuz + indeks) kume icindeki noktasi:
-        // kume merkezi kesisimde, 3x3 izgara halka araligiyla.
-        fun slotPos(face: Face, index: Int): Offset {
-            val c = clusterCenter.getValue(face)
-            val col = index % 3 - 1
-            val row = index / 3 - 1
-            return Offset(
-                c.x + col * dotSpacing,
-                c.y + row * dotSpacing
-            )
-        }
-
-        // Yumusak basla-bitir (ease in-out)
         val t = progress.coerceIn(0f, 1f)
         val eased = t * t * (3f - 2f * t)
-
         val perm = if (move != null) CubeSolver.movePermutation(move)
             else IntArray(54) { it }
         val moveFace = when (move?.firstOrNull()) {
-            'U' -> Face.U; 'D' -> Face.D; 'F' -> Face.F
-            'B' -> Face.B; 'R' -> Face.R; 'L' -> Face.L
-            else -> null
+            'U' -> 0; 'R' -> 1; 'F' -> 2; 'D' -> 3; 'L' -> 4; 'B' -> 5
+            else -> -1
         }
-        val pivot = if (activeGroup >= 0) centers[activeGroup]
-            else Offset(cx, cy)
+        val dir = moveDirection(move)
         val twoPi = (2 * Math.PI).toFloat()
 
         for (dest in 0 until 54) {
             val src = perm[dest]
-            val srcFace = permFaces[src / 9]
-            val srcIndex = src % 9
-            val destFace = permFaces[dest / 9]
-            val destIndex = dest % 9
-            val color = (cube.faces[srcFace] ?: Array(9) { CubeColor.GRAY })[srcIndex]
-
-            val from = slotPos(srcFace, srcIndex)
-            val to = slotPos(destFace, destIndex)
+            val srcFace = src / 9
+            val color = (cube.faces[permFaces[srcFace]]
+                ?: Array(9) { CubeColor.GRAY })[src % 9]
+            val from = slots[src]
+            val to = slots[dest]
             val pos = when {
                 src == dest || eased == 0f -> from
                 srcFace == moveFace -> {
-                    // Donen yuzun noktalari kendi kume merkezi
-                    // etrafinda doner, kume dagilmaz.
-                    val c = clusterCenter.getValue(srcFace)
+                    // Donen yuz: nokta kume merkezi etrafinda sabit
+                    // yaricapla sadece aci degistirir.
+                    val c = centroids[srcFace]
                     val a1 = atan2(from.y - c.y, from.x - c.x)
                     val a2 = atan2(to.y - c.y, to.x - c.x)
                     var diff = a2 - a1
@@ -332,43 +377,25 @@ private fun CirclesView(
                     Offset(c.x + r * cos(angle), c.y + r * sin(angle))
                 }
                 else -> {
-                    // Komsu yuz noktalari aktif dairenin halkasi
-                    // boyunca yay cizerek ilerler; yaricap yolun
-                    // ortasinda halkaya cekilir, nokta halka
-                    // disina cikmaz.
+                    // Yana gecen nokta: aktif dairenin merkezi
+                    // etrafinda, KENDI HALKASININ sabit yaricapiyla
+                    // sadece aci degistirir. Halka cizgisini takip
+                    // eder, disina savrulmaz. Varis noktasi da ayni
+                    // halkada oldugu icin tam yerine oturur.
+                    val pivot = centers[activeGroup]
                     val a1 = atan2(from.y - pivot.y, from.x - pivot.x)
                     val a2 = atan2(to.y - pivot.y, to.x - pivot.x)
                     var diff = a2 - a1
                     while (diff > Math.PI) diff -= twoPi
                     while (diff < -Math.PI) diff += twoPi
-                    // Tum noktalar ayni yonde donsun: U/R/F pozitif,
-                    // D/L/B negatif, ters hamlede yon degisir. Boylece
-                    // dis yaydan gecen noktalar kisa yoldan merkeze
-                    // dalmaz, halka boyunca seyahat eder.
-                    val baseDir = when (moveFace) {
-                        Face.U, Face.R, Face.F -> 1f
-                        else -> -1f
-                    }
-                    val dir = if (move?.contains('\'') == true) -baseDir else baseDir
                     if (diff * dir < 0f) diff += dir * twoPi
-                    val r1 = hypot(from.x - pivot.x, from.y - pivot.y)
-                    val r2 = hypot(to.x - pivot.x, to.y - pivot.y)
-                    val rLerp = r1 + (r2 - r1) * eased
-                    val pull = sin(Math.PI.toFloat() * eased) * 0.75f
-                    // En yakin halka yaricapi
-                    val ringR = radius - kotlin.math.round(
-                        (radius - rLerp) / ringGap
-                    ) * ringGap
-                    val r = rLerp + (ringR - rLerp) * pull
+                    val r = hypot(from.x - pivot.x, from.y - pivot.y)
                     val angle = a1 + diff * eased
-                    Offset(
-                        pivot.x + r * cos(angle),
-                        pivot.y + r * sin(angle)
-                    )
+                    Offset(pivot.x + r * cos(angle), pivot.y + r * sin(angle))
                 }
             }
             val moving = src != dest && eased > 0f && eased < 1f
-            val dotRadius = unit * 0.0115f
+            val dotRadius = scale * 0.0085f
             drawCircle(
                 color = if (moving) Color.White else Color(0xFF102027),
                 radius = dotRadius + 1.2f,
