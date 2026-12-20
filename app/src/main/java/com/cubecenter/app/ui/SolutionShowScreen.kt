@@ -43,33 +43,44 @@ fun SolutionShowScreen(
     moves: List<String>,
     onBack: () -> Unit
 ) {
+    var cubeStart by remember { mutableStateOf(startCube) }
+    var moveList by remember { mutableStateOf(moves) }
     var step by remember { mutableStateOf(0) }
+    var auto by remember { mutableStateOf(true) }
     var playing by remember { mutableStateOf(true) }
-    var speed by remember { mutableStateOf(0.5f) } // varsayilan yavas: 0.5 / 1 / 2
+    var speed by remember { mutableStateOf(0.5f) } // varsayilan yavas
     var singleStep by remember { mutableStateOf(0) }
+    var info by remember { mutableStateOf<String?>(null) }
     val progress = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
 
-    // Gosterilen kup: baslangica step kadar hamle uygulanmis hali.
-    val shownCube = remember(step) {
-        var cube = startCube
-        for (i in 0 until step) cube = cube.makeMove(moves[i])
+    val shownCube = remember(step, cubeStart, moveList) {
+        var cube = cubeStart
+        for (i in 0 until step) cube = cube.makeMove(moveList[i])
         cube
     }
-    val currentMove = moves.getOrNull(step)
-    val finished = step >= moves.size
+    val currentMove = moveList.getOrNull(step)
+    val finished = step >= moveList.size
 
-    // Her hamle tek tek, yavas ve yumusak oynar; aralarinda bekleme olur.
-    LaunchedEffect(playing, step, speed, singleStep) {
+    LaunchedEffect(playing, step, speed, singleStep, moveList) {
         if (finished || (!playing && singleStep == 0)) return@LaunchedEffect
-        val move = moves[step]
+        val move = moveList[step]
         val base = if (move.contains("2")) 3200 else 2400
         progress.snapTo(0f)
         progress.animateTo(1f, tween((base / speed).toInt()))
-        delay((800 / speed).toLong()) // hamleler arasi bekleme, goz takip edebilsin
+        delay((800 / speed).toLong())
         step += 1
         progress.snapTo(0f)
         if (singleStep > 0) singleStep = 0
+    }
+
+    fun restart(play: Boolean) {
+        scope.launch {
+            playing = false
+            progress.snapTo(0f)
+            step = 0
+            playing = play
+        }
     }
 
     Column(
@@ -96,14 +107,31 @@ fun SolutionShowScreen(
         Spacer(modifier = Modifier.height(8.dp))
         Text(
             when {
-                finished -> "🎉 Küp çözüldü! Renkler kendi grubunda toplandı."
-                currentMove != null -> "Hamle ${step + 1}/${moves.size}: $currentMove"
+                finished && moveList.isNotEmpty() ->
+                    "🎉 Küp çözüldü! Renkler kendi grubunda toplandı."
+                currentMove != null ->
+                    "Hamle ${step + 1}/${moveList.size}: $currentMove"
+                else -> "Karıştır'a bas, sonra Çöz ile şöleni başlat."
+            },
+            color = Color.White, fontSize = 16.sp,
+            fontWeight = FontWeight.Bold
+        )
+        // Cozum aciklamasi (HTML'deki ogretici anlatim)
+        Text(
+            info ?: when {
+                finished && moveList.isNotEmpty() ->
+                    "Çözüldü ✓ Tüm hamleler tamamlandı; halkalardaki " +
+                        "noktalar da kendi renk grubuna döndü."
+                currentMove != null ->
+                    moveExplanation(currentMove, shownCube)
                 else -> ""
             },
-            color = Color.White, fontSize = 16.sp
+            color = Color(0xFFB0BEC5), fontSize = 13.sp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp, vertical = 4.dp)
         )
 
-        // Uc daire grubu (videodaki koyu zemin)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -120,7 +148,6 @@ fun SolutionShowScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // Kup senkron doner
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -145,25 +172,62 @@ fun SolutionShowScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Button(onClick = {
-                scope.launch {
-                    playing = false
-                    progress.snapTo(0f)
-                    step = 0
-                }
-            }) { Text("↺ Baştan") }
+                // Karistir: rastgele karisik kup + cozumunu hazirla
+                val scramble = RubikCube.generateScramble()
+                var scrambled = RubikCube()
+                for (m in scramble) scrambled = scrambled.makeMove(m)
+                cubeStart = scrambled
+                moveList = CubeSolver.solve(scrambled)
+                    ?: scramble.reversed().map { inverseMove(it) }
+                info = "Karıştırdım (${scramble.size} hamle). " +
+                    "Şimdi “Çöz”e basarsan her hamlenin nedenini " +
+                    "burada anlatırım; halkalardaki noktalar küpü izler."
+                restart(false)
+            }) { Text("🔀 Karıştır") }
+            Spacer(modifier = Modifier.width(12.dp))
+            Button(onClick = {
+                info = null
+                restart(auto)
+            }) { Text("✓ Çöz") }
+            Spacer(modifier = Modifier.width(12.dp))
+            Button(onClick = { info = null; restart(false) }) {
+                Text("↺ Baştan")
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Otomatik / Manuel
+            listOf(true to "Otomatik", false to "Manuel").forEach { (value, label) ->
+                Button(
+                    onClick = {
+                        auto = value
+                        playing = value && !finished
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (auto == value) Color(0xFFFF8F00)
+                        else MaterialTheme.colorScheme.primary
+                    ),
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                ) { Text(label) }
+            }
             Spacer(modifier = Modifier.width(12.dp))
             Button(
                 onClick = { playing = !playing },
-                enabled = !finished
+                enabled = auto && !finished
             ) { Text(if (playing) "⏸ Duraklat" else "▶ Oynat") }
             Spacer(modifier = Modifier.width(12.dp))
             Button(
-                onClick = { playing = false; singleStep += 1 },
+                onClick = { playing = false; info = null; singleStep += 1 },
                 enabled = !finished
             ) { Text("⏭ Tek adım") }
             Spacer(modifier = Modifier.width(12.dp))
             Text(
-                "$step / ${moves.size}",
+                "$step / ${moveList.size}",
                 color = Color.White, fontSize = 16.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -175,7 +239,10 @@ fun SolutionShowScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text("Hız: ", color = Color.White, fontSize = 15.sp)
-            listOf(0.5f to "Yavaş", 1f to "Normal", 2f to "Hızlı").forEach { (value, label) ->
+            listOf(
+                0.25f to "Ultra yavaş", 0.5f to "Yavaş",
+                1f to "Normal", 2f to "Hızlı"
+            ).forEach { (value, label) ->
                 val selected = speed == value
                 Button(
                     onClick = { speed = value },
@@ -183,12 +250,58 @@ fun SolutionShowScreen(
                         containerColor = if (selected) Color(0xFFFF8F00)
                         else MaterialTheme.colorScheme.primary
                     ),
-                    modifier = Modifier.padding(horizontal = 4.dp)
-                ) { Text(label) }
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                ) { Text(label, fontSize = 13.sp) }
             }
         }
     }
 }
+
+private fun inverseMove(move: String): String = when {
+    move.contains("2") -> move
+    move.contains('\'') -> move.dropLast(1)
+    else -> "$move'"
+}
+
+// HTML'deki ogretici anlatimin karsiligi: hamle adi, yon,
+// turuncu yanan halka ve yerinde olan cikartma sayisi.
+private fun moveExplanation(move: String, cube: RubikCube): String {
+    val faceName = when (move.firstOrNull()) {
+        'U' -> "Üst katman"; 'D' -> "Alt katman"
+        'L' -> "Sol katman"; 'R' -> "Sağ katman"
+        'F' -> "Ön katman"; else -> "Arka katman"
+    }
+    val direction = when {
+        move.contains("2") -> "yarım tur (180°) dönüyor"
+        move.contains('\'') -> "saat yönünün tersine ↺ dönüyor"
+        else -> "saat yönünde ↻ dönüyor"
+    }
+    val ring = when (move.firstOrNull()) {
+        'U', 'D' -> "üstteki halka"
+        'F', 'B' -> "sol alttaki halka"
+        else -> "sağ alttaki halka"
+    }
+    fun placed(c: RubikCube): Int {
+        var ok = 0
+        for ((_, stickers) in c.faces) {
+            val center = stickers[4]
+            ok += stickers.count { it == center }
+        }
+        return ok
+    }
+    val before = placed(cube)
+    val after = placed(cube.makeMove(move))
+    val delta = after - before
+    val deltaTxt = if (delta >= 0) "+$delta" else "$delta"
+    return "$faceName $direction. $ring turuncu yandı: yan yüzlerdeki " +
+        "noktalar halka boyunca bir kümeden diğerine kayıyor, yüzdeki " +
+        "noktalar kendi kümesinde dönüyor. " +
+        "Yerinde olan çıkartma: $before/54 → $after/54 ($deltaTxt)." +
+        if (delta < 0) " Düşüş geçici olabilir; hedef tek hamlede " +
+            "değil, tüm hamleler tamamlanınca düzelir." else ""
+}
+
 // ------------------------------------------------------------------
 // Halkalar: kullanicinin gonderdigi HTML animasyonunun
 // (Rubik's Cube Math) mantigi aynen tasindi; dogrulandi:
