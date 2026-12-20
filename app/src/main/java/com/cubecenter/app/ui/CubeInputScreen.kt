@@ -452,7 +452,7 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
             },
             enabled = !isAnimating && !showLoading
         ) {
-            Text(if (showLoading) "🎪 Hazırlanıyor..." else "🎪 Çözüm Şöleni")
+            Text(if (showLoading) "🎪 Hazırlanıyor..." else "🎪 3D/2D")
         }
 
         Spacer(modifier = Modifier.height(16.dp))

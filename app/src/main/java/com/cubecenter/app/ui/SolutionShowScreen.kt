@@ -51,6 +51,15 @@ fun SolutionShowScreen(
     var speed by remember { mutableStateOf(0.5f) } // varsayilan yavas
     var singleStep by remember { mutableStateOf(0) }
     var info by remember { mutableStateOf<String?>(null) }
+    // Acilista sorulur: Manuel mi Otomatik mi?
+    var modeChosen by remember { mutableStateOf(false) }
+    // Manuel mod durumu: kup kontrolu kullanicida
+    var manualCube by remember { mutableStateOf(startCube) }
+    var manualHistory by remember { mutableStateOf(listOf<String>()) }
+    var manualMove by remember { mutableStateOf<String?>(null) }
+    var manualBusy by remember { mutableStateOf(false) }
+    var direction by remember { mutableStateOf("") }
+    val manualProgress = remember { Animatable(0f) }
     val progress = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
 
@@ -83,6 +92,48 @@ fun SolutionShowScreen(
         }
     }
 
+    fun isSolvedCube(c: RubikCube): Boolean =
+        c.faces.values.all { stickers -> stickers.all { it == stickers[4] } }
+
+    fun doManualMove(move: String, record: Boolean = true) {
+        if (manualBusy) return
+        val explanation = moveExplanation(move, manualCube)
+        scope.launch {
+            manualBusy = true
+            manualMove = move
+            manualProgress.snapTo(0f)
+            manualProgress.animateTo(1f, tween(700))
+            manualCube = manualCube.makeMove(move)
+            if (record) manualHistory = manualHistory + move
+            manualMove = null
+            manualProgress.snapTo(0f)
+            manualBusy = false
+            info = if (isSolvedCube(manualCube))
+                "🎉 Küp çözüldü! Renkler kendi grubunda toplandı."
+            else explanation
+        }
+    }
+
+    if (!modeChosen) {
+        AlertDialog(
+            onDismissRequest = { modeChosen = true },
+            title = { Text("3D/2D") },
+            text = { Text("Nasıl çözmek istersin kanka?") },
+            confirmButton = {
+                Button(onClick = {
+                    auto = false; playing = false; modeChosen = true
+                    info = "Manuel mod: küpte kareden sürükle, katman " +
+                        "dönsün. Boş alandan sürükle, görünüm dönsün."
+                }) { Text("✋ Manuel") }
+            },
+            dismissButton = {
+                Button(onClick = {
+                    auto = true; modeChosen = true; playing = !finished
+                }) { Text("▶ Otomatik") }
+            }
+        )
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -97,7 +148,7 @@ fun SolutionShowScreen(
         ) {
             Button(onClick = onBack) { Text("< Geri") }
             Text(
-                "🎪 Çözüm Şöleni",
+                "🎪 3D/2D",
                 color = Color.White, fontSize = 20.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -107,6 +158,11 @@ fun SolutionShowScreen(
         Spacer(modifier = Modifier.height(8.dp))
         Text(
             when {
+                !auto && isSolvedCube(manualCube) && manualHistory.isNotEmpty() ->
+                    "🎉 Küp çözüldü!"
+                !auto ->
+                    "Manuel mod · ${manualHistory.size} hamle" +
+                        (manualHistory.lastOrNull()?.let { " · son: $it" } ?: "")
                 finished && moveList.isNotEmpty() ->
                     "🎉 Küp çözüldü! Renkler kendi grubunda toplandı."
                 currentMove != null ->
@@ -119,6 +175,10 @@ fun SolutionShowScreen(
         // Cozum aciklamasi (HTML'deki ogretici anlatim)
         Text(
             info ?: when {
+                !auto ->
+                    "Küpte kareden sürükle: katman döner. " +
+                        "Boş alandan sürükle: görünüm döner. " +
+                        "Halkalar hamleni izler."
                 finished && moveList.isNotEmpty() ->
                     "Çözüldü ✓ Tüm hamleler tamamlandı; halkalardaki " +
                         "noktalar da kendi renk grubuna döndü."
@@ -140,9 +200,13 @@ fun SolutionShowScreen(
             contentAlignment = Alignment.Center
         ) {
             CirclesView(
-                cube = shownCube,
-                move = if (finished) null else currentMove,
-                progress = if (finished) 0f else progress.value
+                cube = if (auto) shownCube else manualCube,
+                move = if (auto) {
+                    if (finished) null else currentMove
+                } else manualMove,
+                progress = if (auto) {
+                    if (finished) 0f else progress.value
+                } else manualProgress.value
             )
         }
 
@@ -156,11 +220,16 @@ fun SolutionShowScreen(
             contentAlignment = Alignment.Center
         ) {
             Cube3DView(
-                faces = shownCube.faces,
+                faces = (if (auto) shownCube else manualCube).faces,
                 onSquareClick = { _, _ -> },
-                animatingMove = if (finished) null else currentMove,
-                animationProgress = progress.value,
-                focusFace = null
+                animatingMove = if (auto) {
+                    if (finished) null else currentMove
+                } else manualMove,
+                animationProgress = if (auto) progress.value
+                else manualProgress.value,
+                focusFace = null,
+                onManualMove = if (auto) null
+                else ({ move: String -> doManualMove(move) })
             )
         }
 
@@ -177,6 +246,8 @@ fun SolutionShowScreen(
                 var scrambled = RubikCube()
                 for (m in scramble) scrambled = scrambled.makeMove(m)
                 cubeStart = scrambled
+                manualCube = scrambled
+                manualHistory = emptyList()
                 moveList = CubeSolver.solve(scrambled)
                     ?: scramble.reversed().map { inverseMove(it) }
                 info = "Karıştırdım (${scramble.size} hamle). " +
@@ -205,7 +276,15 @@ fun SolutionShowScreen(
             listOf(true to "Otomatik", false to "Manuel").forEach { (value, label) ->
                 Button(
                     onClick = {
+                        if (!value && auto) {
+                            // Manuele gecince kup oldugu yerden devam etsin
+                            manualCube = shownCube
+                            manualHistory = emptyList()
+                            info = "Manuel mod: kareden sürükle, " +
+                                "katman dönsün."
+                        }
                         auto = value
+                        modeChosen = true
                         playing = value && !finished
                     },
                     colors = ButtonDefaults.buttonColors(
@@ -223,7 +302,7 @@ fun SolutionShowScreen(
             Spacer(modifier = Modifier.width(12.dp))
             Button(
                 onClick = { playing = false; info = null; singleStep += 1 },
-                enabled = !finished
+                enabled = auto && !finished
             ) { Text("⏭ Tek adım") }
             Spacer(modifier = Modifier.width(12.dp))
             Text(
@@ -233,6 +312,7 @@ fun SolutionShowScreen(
             )
         }
 
+        if (auto) {
         Spacer(modifier = Modifier.height(8.dp))
         Row(
             horizontalArrangement = Arrangement.Center,
@@ -253,6 +333,76 @@ fun SolutionShowScreen(
                     modifier = Modifier.padding(horizontal = 4.dp),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
                 ) { Text(label, fontSize = 13.sp) }
+            }
+        }
+        }
+
+        if (!auto) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Button(
+                    onClick = {
+                        val last = manualHistory.lastOrNull()
+                        if (last != null && !manualBusy) {
+                            manualHistory = manualHistory.dropLast(1)
+                            doManualMove(inverseMove(last), record = false)
+                        }
+                    },
+                    enabled = manualHistory.isNotEmpty() && !manualBusy
+                ) { Text("↩ Geri Al") }
+                Spacer(modifier = Modifier.width(12.dp))
+                Button(onClick = {
+                    if (!manualBusy) {
+                        manualCube = RubikCube()
+                        manualHistory = emptyList()
+                        info = "Sıfırladım, küp çözülü durumda. " +
+                            "Karıştır'a basıp kendin çözmeyi dene."
+                    }
+                }) { Text("↺ Sıfırla") }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                listOf("" to "↻ Saat yönü", "'" to "↺ Ters", "2" to "2 Çift")
+                    .forEach { (value, label) ->
+                        Button(
+                            onClick = { direction = value },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (direction == value)
+                                    Color(0xFFFF8F00)
+                                else MaterialTheme.colorScheme.primary
+                            ),
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                            contentPadding = PaddingValues(
+                                horizontal = 10.dp, vertical = 8.dp
+                            )
+                        ) { Text(label, fontSize = 13.sp) }
+                    }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                listOf(
+                    "U" to "Üst", "D" to "Alt", "L" to "Sol",
+                    "R" to "Sağ", "F" to "Ön", "B" to "Arka"
+                ).forEach { (face, label) ->
+                    Button(
+                        onClick = { doManualMove(face + direction) },
+                        enabled = !manualBusy,
+                        modifier = Modifier.padding(horizontal = 3.dp),
+                        contentPadding = PaddingValues(
+                            horizontal = 10.dp, vertical = 8.dp
+                        )
+                    ) { Text(label, fontSize = 13.sp) }
+                }
             }
         }
     }
