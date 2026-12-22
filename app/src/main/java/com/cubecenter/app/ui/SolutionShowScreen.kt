@@ -4,7 +4,9 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -62,6 +64,9 @@ fun SolutionShowScreen(
     var manualHistory by remember { mutableStateOf(listOf<String>()) }
     var manualMove by remember { mutableStateOf<String?>(null) }
     var manualBusy by remember { mutableStateOf(false) }
+    // Son anlatilan manuel hamle (renkli gorsel icin)
+    var explainMove by remember { mutableStateOf<String?>(null) }
+    var explainCube by remember { mutableStateOf<RubikCube?>(null) }
     val manualProgress = remember { Animatable(0f) }
     val progress = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
@@ -103,7 +108,7 @@ fun SolutionShowScreen(
         auto = true
         modeChosen = true
         playing = false
-        info = "Çözümü hesaplıyorum kanka, bir saniye..."
+        info = "Bir saniye kanka, çözümü buluyorum..."
         scope.launch {
             // Cozucu agir is: ana thread'de calisirsa uygulama
             // "durduruldu" (ANR) uyarisi verebilir, arka planda calis.
@@ -115,9 +120,9 @@ fun SolutionShowScreen(
             step = 0
             playing = solved.isNotEmpty()
             info = if (solved.isEmpty())
-                "Küp zaten çözülü kanka."
-            else "Kaldığın yerden otomatik çözüyorum " +
-                "(${solved.size} hamle), her hamleyi anlatırım."
+                "Küp zaten çözülü kanka. 🎉"
+            else "Kaldığın yerden çözüyorum. " +
+                "${solved.size} adım var, hepsini tek tek anlatacağım."
         }
     }
 
@@ -128,8 +133,9 @@ fun SolutionShowScreen(
         manualHistory = emptyList()
         auto = false
         modeChosen = true
-        info = "Manuel mod: küpte kareden sürükle, katman dönsün. " +
-            "Boş alandan sürükle, görünüm dönsün."
+        explainMove = null; explainCube = null
+        info = "Küp sende kanka. Bir karenin üstünden sürükle, " +
+            "o kat dönsün. Boş yerden sürükle, küpü çevirip bak."
     }
 
     fun isSolvedCube(c: RubikCube): Boolean =
@@ -138,6 +144,8 @@ fun SolutionShowScreen(
     fun doManualMove(move: String, record: Boolean = true) {
         if (manualBusy) return
         val explanation = moveExplanation(move, manualCube)
+        explainMove = move
+        explainCube = manualCube
         scope.launch {
             manualBusy = true
             try {
@@ -153,7 +161,7 @@ fun SolutionShowScreen(
                 manualBusy = false
             }
             info = if (isSolvedCube(manualCube))
-                "🎉 Küp çözüldü! Renkler kendi grubunda toplandı."
+                "🎉 Küp çözüldü! Bütün renkler evine döndü."
             else explanation
         }
     }
@@ -166,8 +174,9 @@ fun SolutionShowScreen(
             confirmButton = {
                 Button(onClick = {
                     auto = false; playing = false; modeChosen = true
-                    info = "Manuel mod: küpte kareden sürükle, katman " +
-                        "dönsün. Boş alandan sürükle, görünüm dönsün."
+                    info = "Küp sende kanka. Bir karenin üstünden " +
+                        "sürükle, o kat dönsün. Boş yerden sürükle, " +
+                        "küpü çevirip bak."
                 }) { Text("✋ Manuel") }
             },
             dismissButton = {
@@ -183,18 +192,69 @@ fun SolutionShowScreen(
             onDismissRequest = { showHelp = false },
             title = { Text("Bu ekran ne anlatıyor?") },
             text = {
-                Text(
-                    "• Katman: küpün dönen dilimi (üst, alt, sol...).\n" +
-                    "• Halka: üstteki çizimde dönen katmanın yolu. " +
-                    "Turuncu yanan halka, o an hangi katmanın döndüğünü gösterir.\n" +
-                    "• Nokta kümesi: küpün bir yüzünün 9 rengi, " +
-                    "küçük 3x3 nokta grubu olarak çizilir.\n" +
-                    "• Noktalar kayıyor: renkler halkanın yolu boyunca " +
-                    "bir yüzden diğerine geçiyor demektir.\n" +
-                    "• Doğru yerinde duran renk: 54 karenin kaçının " +
-                    "kendi yüzünün rengiyle aynı olduğu. 54/54 olunca küp çözülmüş demektir. " +
-                    "Bu sayı bazen geçici olarak düşebilir, sorun değil."
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    HelpRow(
+                        visual = {
+                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                listOf(
+                                    CubeColor.WHITE, CubeColor.YELLOW,
+                                    CubeColor.RED, CubeColor.ORANGE,
+                                    CubeColor.BLUE, CubeColor.GREEN
+                                ).forEach { ColorDot(it, 11) }
+                            }
+                        },
+                        text = "Her rengin bir evi var. " +
+                            "Renkler evine dönünce küp biter."
+                    )
+                    HelpRow(
+                        visual = {
+                            Box(
+                                modifier = Modifier
+                                    .width(44.dp).height(5.dp)
+                                    .background(
+                                        Color(0xFFF5A524), RoundedCornerShape(3.dp)
+                                    )
+                            )
+                        },
+                        text = "Turuncu çizgi, renklerin gideceği yolu gösterir."
+                    )
+                    HelpRow(
+                        visual = {
+                            Text(
+                                "↻", color = Color(0xFFF5A524),
+                                fontSize = 30.sp, fontWeight = FontWeight.Bold
+                            )
+                        },
+                        text = "Ok, katın hangi tarafa döneceğini gösterir. " +
+                            "↺ olursa öbür tarafa döner."
+                    )
+                    HelpRow(
+                        visual = {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                listOf(
+                                    listOf(CubeColor.RED, CubeColor.WHITE, CubeColor.BLUE),
+                                    listOf(CubeColor.GREEN, CubeColor.YELLOW, CubeColor.ORANGE),
+                                    listOf(CubeColor.BLUE, CubeColor.GREEN, CubeColor.WHITE)
+                                ).forEach { rowColors ->
+                                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        rowColors.forEach { ColorDot(it, 9) }
+                                    }
+                                }
+                            }
+                        },
+                        text = "Küçük noktalar küpün renkleridir. " +
+                            "Çizgiyi izleyip yeni yerine giderler."
+                    )
+                    HelpRow(
+                        visual = {
+                            Text(
+                                "🏠", fontSize = 24.sp
+                            )
+                        },
+                        text = "Evindeki renk 54/54 olursa küp çözüldü demektir. " +
+                            "Sayı bazen düşer, korkma; sonunda düzelir."
+                    )
+                }
             },
             confirmButton = {
                 Button(onClick = { showHelp = false }) { Text("Anladım") }
@@ -232,42 +292,59 @@ fun SolutionShowScreen(
                     "Manuel mod · ${manualHistory.size} hamle" +
                         (manualHistory.lastOrNull()?.let { " · son: $it" } ?: "")
                 finished && moveList.isNotEmpty() ->
-                    "🎉 Küp çözüldü! Renkler kendi grubunda toplandı."
+                    "🎉 Küp çözüldü! Bütün renkler evine döndü."
                 currentMove != null ->
                     "Hamle ${step + 1}/${moveList.size}: $currentMove"
-                else -> "Karıştır'a bas, sonra Çöz ile şöleni başlat."
+                else -> "Karıştır'a bas, sonra Çöz'e bas."
             },
             color = Color.White, fontSize = 16.sp,
             fontWeight = FontWeight.Bold
         )
-        // Cozum aciklamasi: sabit yukseklik (2 satir), metin
-        // 1 satirdan 2 satira cikinca ekran ziplamaz/titremez
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp),
-            contentAlignment = Alignment.TopStart
-        ) {
-        Text(
-            info ?: when {
-                !auto ->
-                    "Küpte kareden sürükle: katman döner. " +
-                        "Boş alandan sürükle: görünüm döner. " +
-                        "Halkalar hamleni izler."
-                finished && moveList.isNotEmpty() ->
-                    "Çözüldü ✓ Tüm hamleler tamamlandı; halkalardaki " +
-                        "noktalar da kendi renk grubuna döndü."
-                currentMove != null ->
-                    moveExplanation(currentMove, shownCube)
-                else -> ""
-            },
-            color = Color(0xFFB0BEC5), fontSize = 13.sp,
-            maxLines = 2, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 4.dp)
-        )
+        // Anlatim: sabit yukseklik + sabit boyutlu renkli gorsel.
+        // Metin 1 satir da olsa 3 satir da olsa yerlesim oynamaz.
+        val displayMove: String?
+        val displayCube: RubikCube?
+        when {
+            !auto && explainMove != null -> {
+                displayMove = explainMove; displayCube = explainCube
+            }
+            auto && info == null && currentMove != null -> {
+                displayMove = currentMove; displayCube = shownCube
+            }
+            else -> { displayMove = null; displayCube = null }
         }
+        val visual = if (displayMove != null && displayCube != null)
+            visualForMove(displayMove, displayCube)
+        else neutralVisual(finished && moveList.isNotEmpty() || (!auto && isSolvedCube(manualCube) && manualHistory.isNotEmpty()))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(76.dp)
+                .background(visual.tint, RoundedCornerShape(12.dp))
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            ExplanationVisual(visual)
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                info ?: when {
+                    !auto ->
+                        "Bir karenin üstünden sürükle, o kat dönsün. " +
+                            "Boş yerden sürükle, küpü çevirip bak."
+                    finished && moveList.isNotEmpty() ->
+                        "Bitti ✓ Bütün renkler evine döndü. " +
+                            "Küp çözüldü, aferin!"
+                    currentMove != null ->
+                        moveExplanation(currentMove, shownCube)
+                    else -> "Karıştır'a bas, sonra Çöz'e bas. " +
+                        "Her adımı sana anlatacağım."
+                },
+                color = Color.White, fontSize = 13.sp,
+                maxLines = 3, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+        }
+        Spacer(modifier = Modifier.height(8.dp))
 
         Box(
             modifier = Modifier
@@ -409,8 +486,9 @@ fun SolutionShowScreen(
                         if (!manualBusy) {
                             manualCube = RubikCube()
                             manualHistory = emptyList()
-                            info = "Sıfırladım, küp çözülü durumda. " +
-                                "Karıştır'a basıp kendin çözmeyi dene."
+                            explainMove = null; explainCube = null
+                            info = "Sıfırladım, küp tertemiz oldu. " +
+                                "Karıştır'a bas, kendin çözmeyi dene."
                         }
                     },
                     modifier = Modifier.weight(1f).height(44.dp),
@@ -439,11 +517,12 @@ fun SolutionShowScreen(
                     }
                     step = 0
                     playing = false
+                    explainMove = null; explainCube = null
                     info = if (auto)
-                        "Karıştırdım (${scramble.size} hamle). " +
-                            "Çöz'e basarsan her hamleyi anlatırım."
-                    else "Karıştırdım (${scramble.size} hamle). " +
-                        "Küp senin, parmağınla çevirerek çözmeyi dene."
+                        "Karıştırdım. Çöz'e bas, her adımı " +
+                            "tek tek anlatayım."
+                    else "Karıştırdım. Küp sende, parmağınla " +
+                        "çevirerek çözmeyi dene."
                 },
                 modifier = Modifier.weight(1f).height(44.dp),
                 contentPadding = PaddingValues(horizontal = 1.dp, vertical = 0.dp)
@@ -469,31 +548,22 @@ private fun inverseMove(move: String): String = when {
     else -> "$move'"
 }
 
-// HTML'deki ogretici anlatimin karsiligi: hamle adi, yon,
-// turuncu yanan halka ve yerinde olan cikartma sayisi.
+// 7-8 yasa anlatir gibi: kisa cumle, gunluk kelime, teknik terim yok.
 private fun moveExplanation(move: String, cube: RubikCube): String {
     val faceName = when (move.firstOrNull()) {
-        'U' -> "Üst katman"; 'D' -> "Alt katman"
-        'L' -> "Sol katman"; 'R' -> "Sağ katman"
-        'F' -> "Ön katman"; 'B' -> "Arka katman"
-        'M' -> "Orta dilim (sağ-sol arası)"
-        'E' -> "Orta dilim (üst-alt arası)"
-        else -> "Orta dilim (ön-arka arası)"
+        'U' -> "Üst kat"; 'D' -> "Alt kat"
+        'L' -> "Sol yan"; 'R' -> "Sağ yan"
+        'F' -> "Ön yüz"; 'B' -> "Arka yüz"
+        'M' -> "Ortadaki dilim (sol ile sağın arası)"
+        'E' -> "Ortadaki dilim (üst ile altın arası)"
+        else -> "Ortadaki dilim (ön ile arkanın arası)"
     }
-    val isSlice = move.firstOrNull() in listOf('M', 'E', 'S')
     val direction = when {
-        move.contains("2") -> "yarım tur (180°) dönüyor"
-        isSlice && move.contains('\'') -> "ters yönde dönüyor"
-        isSlice -> "dönüyor"
-        move.contains('\'') -> "saat yönünün tersine ↺ dönüyor"
-        else -> "saat yönünde ↻ dönüyor"
+        move.contains("2") -> "yarım tur dönüyor, iki kez çevirmiş gibi"
+        move.contains('\'') -> "ok yönünde, saatin tersine ↺ dönüyor"
+        else -> "ok yönünde, saat gibi ↻ dönüyor"
     }
-    val ring = when (move.firstOrNull()) {
-        'U', 'D', 'E' -> "üstteki halka"
-        'F', 'B', 'S' -> "sol alttaki halka"
-        else -> "sağ alttaki halka"
-    }
-    fun placed(c: RubikCube): Int {
+    fun atHome(c: RubikCube): Int {
         var ok = 0
         for ((_, stickers) in c.faces) {
             val center = stickers[4]
@@ -501,14 +571,175 @@ private fun moveExplanation(move: String, cube: RubikCube): String {
         }
         return ok
     }
-    val before = placed(cube)
-    val after = placed(cube.makeMove(move))
-    val delta = after - before
-    val deltaTxt = if (delta >= 0) "+$delta" else "$delta"
-    return "$faceName $direction. Turuncu halka ($ring), dönen " +
-        "parçaların yolunu gösteriyor; noktalar o yol boyunca kayıyor. " +
-        "Doğru yerinde duran renk: $before/54 → $after/54 ($deltaTxt)." +
-        if (delta < 0) " Düşüş geçici, sonda düzelir." else ""
+    val before = atHome(cube)
+    val after = atHome(cube.makeMove(move))
+    val extra = when {
+        after > before -> " Bak, evine dönen renk çoğaldı!"
+        after < before -> " Sayı biraz düşebilir, korkma; sonunda düzelir."
+        else -> ""
+    }
+    return "$faceName $direction. Turuncu çizgi yolu gösteriyor, " +
+        "renkler onu izleyip yeni yerine gidiyor. " +
+        "Evindeki renk: $before/54 → $after/54.$extra"
+}
+
+// Renkli gorsel anlatim verisi: donen yuzun gercek merkez rengi,
+// donus oku ve o adimda yer degistiren gercek renkler.
+private data class ExplainVisual(
+    val mainColors: List<CubeColor>,
+    val arrow: String,
+    val movingColors: List<CubeColor>,
+    val tint: Color
+)
+
+private fun visualForMove(move: String, cube: RubikCube): ExplainVisual {
+    fun center(face: Face): CubeColor =
+        (cube.faces[face] ?: Array(9) { CubeColor.GRAY })[4]
+    val mainColors = when (move.firstOrNull()) {
+        'U' -> listOf(center(Face.U)); 'D' -> listOf(center(Face.D))
+        'L' -> listOf(center(Face.L)); 'R' -> listOf(center(Face.R))
+        'F' -> listOf(center(Face.F)); 'B' -> listOf(center(Face.B))
+        'M' -> listOf(center(Face.L), center(Face.R))
+        'E' -> listOf(center(Face.U), center(Face.D))
+        else -> listOf(center(Face.F), center(Face.B))
+    }
+    val arrow = when {
+        move.contains("2") -> "↻↻"
+        move.contains('\'') -> "↺"
+        else -> "↻"
+    }
+    val after = cube.makeMove(move)
+    val moving = mutableSetOf<CubeColor>()
+    for (face in Face.values()) {
+        val b = cube.faces[face] ?: continue
+        val a = after.faces[face] ?: continue
+        for (i in 0 until 9) if (b[i] != a[i]) moving.add(b[i])
+    }
+    return ExplainVisual(
+        mainColors = mainColors,
+        arrow = arrow,
+        movingColors = moving.sortedBy { it.ordinal }.take(6),
+        tint = mainColors.first().toComposeColor().copy(alpha = 0.20f)
+    )
+}
+
+private fun neutralVisual(solved: Boolean): ExplainVisual = ExplainVisual(
+    mainColors = listOf(
+        CubeColor.WHITE, CubeColor.YELLOW, CubeColor.RED,
+        CubeColor.ORANGE, CubeColor.BLUE, CubeColor.GREEN
+    ),
+    arrow = if (solved) "✓" else "•",
+    movingColors = listOf(
+        CubeColor.WHITE, CubeColor.YELLOW, CubeColor.RED,
+        CubeColor.ORANGE, CubeColor.BLUE, CubeColor.GREEN
+    ),
+    tint = Color(0xFF263238)
+)
+
+@Composable
+private fun ColorDot(color: CubeColor, sizeDp: Int) {
+    Box(
+        modifier = Modifier
+            .size(sizeDp.dp)
+            .background(color.toComposeColor(), CircleShape)
+            .border(1.dp, Color.Black.copy(alpha = 0.45f), CircleShape)
+    )
+}
+
+// Sabit boyutlu renkli gorsel: buyuk renk karesi + ok + renk noktalari.
+// Boyut hic degismez, metin degisince yerlesim oynamaz.
+@Composable
+private fun ExplanationVisual(visual: ExplainVisual) {
+    Column(
+        modifier = Modifier.width(84.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Row(
+            modifier = Modifier.height(34.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            if (visual.mainColors.size == 1) {
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .background(
+                            visual.mainColors[0].toComposeColor(),
+                            RoundedCornerShape(6.dp)
+                        )
+                        .border(
+                            2.dp, Color.White.copy(alpha = 0.85f),
+                            RoundedCornerShape(6.dp)
+                        )
+                )
+            } else if (visual.mainColors.size == 2) {
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    visual.mainColors.forEach { c ->
+                        Box(
+                            modifier = Modifier
+                                .size(width = 14.dp, height = 30.dp)
+                                .background(c.toComposeColor(), RoundedCornerShape(4.dp))
+                                .border(
+                                    1.dp, Color.White.copy(alpha = 0.85f),
+                                    RoundedCornerShape(4.dp)
+                                )
+                        )
+                    }
+                }
+            } else {
+                // Tarafsiz durum: alti rengin hepsi kucuk kareler
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    visual.mainColors.chunked(3).forEach { rowColors ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            rowColors.forEach { c ->
+                                Box(
+                                    modifier = Modifier
+                                        .size(9.dp)
+                                        .background(c.toComposeColor(), RoundedCornerShape(2.dp))
+                                        .border(
+                                            1.dp, Color.Black.copy(alpha = 0.4f),
+                                            RoundedCornerShape(2.dp)
+                                        )
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            Text(
+                visual.arrow,
+                color = Color(0xFFF5A524),
+                fontSize = if (visual.arrow.length > 1) 20.sp else 30.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
+        }
+        // Yer degistiren renkler: hep 6 sabit yuva, bos yuva gorunmez
+        Row(
+            modifier = Modifier.height(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            for (i in 0 until 6) {
+                val c = visual.movingColors.getOrNull(i)
+                if (c != null) ColorDot(c, 11)
+                else Spacer(modifier = Modifier.size(11.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun HelpRow(visual: @Composable () -> Unit, text: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            modifier = Modifier.width(56.dp),
+            contentAlignment = Alignment.Center
+        ) { visual() }
+        Spacer(modifier = Modifier.width(10.dp))
+        Text(text, modifier = Modifier.weight(1f))
+    }
 }
 
 // ------------------------------------------------------------------
