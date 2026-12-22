@@ -14,6 +14,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cubecenter.app.model.CubeColor
@@ -55,6 +56,7 @@ fun SolutionShowScreen(
     var info by remember { mutableStateOf<String?>(null) }
     // Acilista sorulur: Manuel mi Otomatik mi?
     var modeChosen by remember { mutableStateOf(false) }
+    var showHelp by remember { mutableStateOf(false) }
     // Manuel mod durumu: kup kontrolu kullanicida
     var manualCube by remember { mutableStateOf(startCube) }
     var manualHistory by remember { mutableStateOf(listOf<String>()) }
@@ -176,6 +178,30 @@ fun SolutionShowScreen(
         )
     }
 
+    if (showHelp) {
+        AlertDialog(
+            onDismissRequest = { showHelp = false },
+            title = { Text("Bu ekran ne anlatıyor?") },
+            text = {
+                Text(
+                    "• Katman: küpün dönen dilimi (üst, alt, sol...).\n" +
+                    "• Halka: üstteki çizimde dönen katmanın yolu. " +
+                    "Turuncu yanan halka, o an hangi katmanın döndüğünü gösterir.\n" +
+                    "• Nokta kümesi: küpün bir yüzünün 9 rengi, " +
+                    "küçük 3x3 nokta grubu olarak çizilir.\n" +
+                    "• Noktalar kayıyor: renkler halkanın yolu boyunca " +
+                    "bir yüzden diğerine geçiyor demektir.\n" +
+                    "• Doğru yerinde duran renk: 54 karenin kaçının " +
+                    "kendi yüzünün rengiyle aynı olduğu. 54/54 olunca küp çözülmüş demektir. " +
+                    "Bu sayı bazen geçici olarak düşebilir, sorun değil."
+                )
+            },
+            confirmButton = {
+                Button(onClick = { showHelp = false }) { Text("Anladım") }
+            }
+        )
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -194,7 +220,7 @@ fun SolutionShowScreen(
                 color = Color.White, fontSize = 20.sp,
                 fontWeight = FontWeight.Bold
             )
-            Spacer(modifier = Modifier.width(80.dp))
+            Button(onClick = { showHelp = true }) { Text("?") }
         }
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -214,7 +240,14 @@ fun SolutionShowScreen(
             color = Color.White, fontSize = 16.sp,
             fontWeight = FontWeight.Bold
         )
-        // Cozum aciklamasi (HTML'deki ogretici anlatim)
+        // Cozum aciklamasi: sabit yukseklik (2 satir), metin
+        // 1 satirdan 2 satira cikinca ekran ziplamaz/titremez
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp),
+            contentAlignment = Alignment.TopStart
+        ) {
         Text(
             info ?: when {
                 !auto ->
@@ -229,10 +262,12 @@ fun SolutionShowScreen(
                 else -> ""
             },
             color = Color(0xFFB0BEC5), fontSize = 13.sp,
+            maxLines = 2, overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 4.dp, vertical = 4.dp)
         )
+        }
 
         Box(
             modifier = Modifier
@@ -470,14 +505,10 @@ private fun moveExplanation(move: String, cube: RubikCube): String {
     val after = placed(cube.makeMove(move))
     val delta = after - before
     val deltaTxt = if (delta >= 0) "+$delta" else "$delta"
-    return "$faceName $direction. $ring turuncu yandı: " +
-        (if (isSlice) "orta dilimdeki noktalar (merkezler dahil) " +
-            "halka boyunca bir kümeden diğerine kayıyor. "
-        else "yan yüzlerdeki noktalar halka boyunca bir kümeden " +
-            "diğerine kayıyor, yüzdeki noktalar kendi kümesinde dönüyor. ") +
-        "Yerinde olan çıkartma: $before/54 → $after/54 ($deltaTxt)." +
-        if (delta < 0) " Düşüş geçici olabilir; hedef tek hamlede " +
-            "değil, tüm hamleler tamamlanınca düzelir." else ""
+    return "$faceName $direction. Turuncu halka ($ring), dönen " +
+        "parçaların yolunu gösteriyor; noktalar o yol boyunca kayıyor. " +
+        "Doğru yerinde duran renk: $before/54 → $after/54 ($deltaTxt)." +
+        if (delta < 0) " Düşüş geçici, sonda düzelir." else ""
 }
 
 // ------------------------------------------------------------------
