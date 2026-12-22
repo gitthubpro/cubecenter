@@ -884,14 +884,22 @@ private fun CirclesView(
                 )
             }
         }
-        // Aktif eksenin dairesi turuncu yanar (hamle ortasinda en parlak)
-        if (move != null && t > 0f) {
+        // Aktif eksenin dairesi turuncu yanar: hamle varken hep
+        // gorunur (dururken de), renklerin yolu belli olsun.
+        if (move != null) {
             val c = axisCenters[axis]
+            // Once yumusak parlama, ustune belirgin turuncu cizgi
             drawCircle(
-                color = Color(0xFFF5A524).copy(alpha = sin(Math.PI.toFloat() * t)),
+                color = Color(0xFFFF8F00).copy(alpha = 0.25f),
                 radius = RING_R * scale,
                 center = pt(c[0], c[1]),
-                style = Stroke(width = 1.6f * scale)
+                style = Stroke(width = 7f * scale)
+            )
+            drawCircle(
+                color = Color(0xFFFF8F00),
+                radius = RING_R * scale,
+                center = pt(c[0], c[1]),
+                style = Stroke(width = 3f * scale)
             )
         }
 

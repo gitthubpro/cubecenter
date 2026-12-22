@@ -197,30 +197,98 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
         if (showHelp) {
             AlertDialog(
                 onDismissRequest = { showHelp = false },
-                title = { Text("Nasıl Çalışır? Balık Tutmayı Öğren") },
+                title = { Text("Nasıl Çalışır?") },
                 text = {
-                    Text(
-                        "1) Merkezler küpün iskeletidir: birbirine göre hiç yer " +
-                    "değiştirmezler. Karşıt çiftler Beyaz-Sarı, Kırmızı-Turuncu, " +
-                    "Yeşil-Mavi'dir. Bu yüzden bir parçanın evi, merkezlerin " +
-                    "kesişimidir; örneğin kırmızı-yeşil kenar, kırmızı ve yeşil " +
-                    "merkezlerin arasına aittir.\n\n" +
-                    "2) Renkleri girerken küpü nasıl tutuyorsan öyle gir; " +
-                    "merkezler dahil her kareyi boyayabilirsin. Çözüm " +
-                    "boyunca küpü aynı yönde tut, yoksa hamleler başka " +
-                    "yüzlere gider.\n\n" +
-                    "3) Hamle harfleri yüzleri söyler: U üst, D alt, L sol, " +
-                    "R sağ, F ön, B arka. Harf tek başına saat yönünde çeyrek " +
-                    "tur, kesme işareti (') ters yön, 2 ise yarım tur demektir. " +
-                    "Her adımda hangi merkezli yüzü neden çevirdiğin " +
-                    "açıklamada yazar.\n\n" +
-                    "4) Çözücü önce köşe ve kenarların yönünü düzeltir, " +
-                    "sonra parçaları evlerine taşır. Adımları izlerken " +
-                    "parçaların merkezlere göre nereye gittiğine bak; " +
-                    "mantığı kavradıkça küpü kendin çözmeye başlarsın.",
-                        fontSize = 14.sp,
-                        modifier = Modifier.verticalScroll(rememberScrollState())
-                    )
+                    Column(
+                        modifier = Modifier
+                            .heightIn(max = 460.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        HelpRow(
+                            "Ortadaki renkler hiç yer değiştirmez. " +
+                                "Beyazın karşısında sarı, kırmızının " +
+                                "karşısında turuncu, yeşilin karşısında " +
+                                "mavi var. Her renk, ortadaki kendi " +
+                                "renginin yanına gitmek ister."
+                        ) {
+                            Column(
+                                verticalArrangement =
+                                    Arrangement.spacedBy(4.dp)
+                            ) {
+                                HelpPair(CubeColor.WHITE, CubeColor.YELLOW)
+                                HelpPair(CubeColor.RED, CubeColor.ORANGE)
+                                HelpPair(CubeColor.GREEN, CubeColor.BLUE)
+                            }
+                        }
+                        HelpRow(
+                            "Küpü elinde nasıl tutuyorsan renkleri " +
+                                "öyle boya. Ortadaki renkleri de " +
+                                "boyayabilirsin."
+                        ) {
+                            HelpMiniCube()
+                        }
+                        HelpRow(
+                            "Çözerken küpün önü hep sana baksın. " +
+                                "Küpü elinde öbür tarafa çevirme."
+                        ) {
+                            Text("🧭", fontSize = 34.sp)
+                        }
+                        HelpRow(
+                            "Harfler tarafı söyler: U üst, D alt, " +
+                                "L sol, R sağ, F ön, B arka."
+                        ) {
+                            HelpLetters()
+                        }
+                        HelpRow(
+                            "Harf tek başına saat gibi çevir demek. " +
+                                "Yanında ' varsa ters tarafa çevir. " +
+                                "Yanında 2 varsa iki kez çevir."
+                        ) {
+                            Column(
+                                horizontalAlignment =
+                                    Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    "↻  ↺",
+                                    color = Color(0xFFFF8F00),
+                                    fontSize = 24.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    "↻↻",
+                                    color = Color(0xFFFF8F00),
+                                    fontSize = 24.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                        HelpRow(
+                            "Renkler yavaş yavaş evine gider. " +
+                                "Her adımda ne yapacağın üstte yazar. " +
+                                "54/54 olunca küp çözüldü! 🎉"
+                        ) {
+                            Column(
+                                horizontalAlignment =
+                                    Alignment.CenterHorizontally,
+                                verticalArrangement =
+                                    Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text("🏠", fontSize = 32.sp)
+                                Row(
+                                    horizontalArrangement =
+                                        Arrangement.spacedBy(3.dp)
+                                ) {
+                                    HelpDot(CubeColor.WHITE, 9)
+                                    HelpDot(CubeColor.YELLOW, 9)
+                                    HelpDot(CubeColor.ORANGE, 9)
+                                    HelpDot(CubeColor.RED, 9)
+                                    HelpDot(CubeColor.GREEN, 9)
+                                    HelpDot(CubeColor.BLUE, 9)
+                                }
+                            }
+                        }
+                    }
                 },
                 confirmButton = {
                     Button(onClick = { showHelp = false }) { Text("Anladım") }
@@ -577,5 +645,126 @@ fun CubeInputScreen(viewModel: CubeViewModel = viewModel<CubeViewModel>()) {
         }
 
         Spacer(modifier = Modifier.height(16.dp))
+    }
+}
+
+// ------------------------------------------------------------------
+// "Nasil Calisir?" penceresi: her satirda solda renkli gorsel,
+// yaninda kisa ve sade yazi (7-8 yas dili). Gorsel alani sabit
+// genisliktedir, yazilar hizali durur.
+// ------------------------------------------------------------------
+
+@Composable
+private fun HelpRow(
+    text: String,
+    visual: @Composable () -> Unit
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            modifier = Modifier.width(76.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            visual()
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(
+            text = text,
+            fontSize = 15.sp,
+            lineHeight = 21.sp,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
+private fun HelpDot(color: CubeColor, sizeDp: Int = 16) {
+    Box(
+        modifier = Modifier
+            .size(sizeDp.dp)
+            .background(color.toComposeColor(), CircleShape)
+            .border(1.dp, Color.Black.copy(alpha = 0.45f), CircleShape)
+    )
+}
+
+// Karsilikli iki renk: nokta <-> nokta
+@Composable
+private fun HelpPair(first: CubeColor, second: CubeColor) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        HelpDot(first)
+        Text("↔", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        HelpDot(second)
+    }
+}
+
+// Renkli 3x3 mini kup
+@Composable
+private fun HelpMiniCube() {
+    val rows = listOf(
+        listOf(CubeColor.RED, CubeColor.GREEN, CubeColor.BLUE),
+        listOf(CubeColor.YELLOW, CubeColor.WHITE, CubeColor.ORANGE),
+        listOf(CubeColor.GREEN, CubeColor.BLUE, CubeColor.RED)
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        for (row in rows) {
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                for (color in row) {
+                    Box(
+                        modifier = Modifier
+                            .size(13.dp)
+                            .background(
+                                color.toComposeColor(),
+                                RoundedCornerShape(3.dp)
+                            )
+                            .border(
+                                1.dp,
+                                Color.Black.copy(alpha = 0.45f),
+                                RoundedCornerShape(3.dp)
+                            )
+                    )
+                }
+            }
+        }
+    }
+}
+
+// Hamle harfleri renkli kucuk kutularda
+@Composable
+private fun HelpLetters() {
+    val rows = listOf(
+        listOf("U" to CubeColor.WHITE, "D" to CubeColor.YELLOW),
+        listOf("L" to CubeColor.ORANGE, "R" to CubeColor.RED),
+        listOf("F" to CubeColor.GREEN, "B" to CubeColor.BLUE)
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        for (row in rows) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                for ((letter, color) in row) {
+                    Box(
+                        modifier = Modifier
+                            .size(width = 30.dp, height = 26.dp)
+                            .background(
+                                color.toComposeColor(),
+                                RoundedCornerShape(6.dp)
+                            )
+                            .border(
+                                1.dp,
+                                Color.Black.copy(alpha = 0.45f),
+                                RoundedCornerShape(6.dp)
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            letter,
+                            color = Color.Black,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
     }
 }
